@@ -1,25 +1,24 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardProps } from '@/lib/core/board-props'
 import { Button } from '@/components/shared/Button'
 import { PlayingCard, type Rank, type Suit } from '@/components/shared/Card'
-import { Hand } from '@/components/shared/Hand'
+import { SortableHand } from '@/components/shared/SortableHand'
 import { toast } from '@/components/shared/Toast'
 import { decodeCard, rankValue, SUITS, type RummyRank } from './cards'
-import { classifyMeld, validateDeclaration, type MeldKind } from './melds'
+import { findWinningArrangement } from './melds'
 import { rummyViewSchema, type RummyView } from './types'
 
 /**
- * Indian Rummy board. All rules feedback here reuses the ENGINE's pure
- * meld logic (classifyMeld / validateDeclaration) — the board never
- * re-implements a rule, and the server re-validates everything anyway.
+ * Indian Rummy board.
  *
- * Interaction model (tap-to-select, no drag):
- *   - tap cards to select; "Group" stacks the selection into its own meld
- *   - your draw phase: tap the stock or the discard pile to draw
- *   - your discard phase: select exactly one card, tap the discard pile
- *     to throw it — or tap "Declare" to finish with it.
+ * Hand UX (UNO-style): one fanned row with every card visible, drag to
+ * rearrange freely — arrangement is personal and local. No manual grouping:
+ * the board continuously solves your hand with the engine's own
+ * findWinningArrangement, so "Declare" lights up exactly when a winning
+ * show (≥2 sequences, ≥1 pure, everything melded) exists, and submits the
+ * solved melds. The server re-validates regardless.
  */
 
 const SUIT_NAME: Record<string, Suit> = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }
@@ -52,24 +51,16 @@ function CardById({
   )
 }
 
-const MELD_BADGE: Record<MeldKind, { label: string; className: string }> = {
-  'pure-sequence': { label: 'PURE RUN', className: 'bg-table text-parchment' },
-  sequence: { label: 'RUN', className: 'bg-table/70 text-parchment' },
-  set: { label: 'SET', className: 'bg-accent/80 text-parchment' },
-  invalid: { label: '—', className: 'bg-ink/10 text-ink-muted' },
-}
-
-function sortIntoSuitGroups(ids: string[]): string[][] {
-  const groups: string[][] = []
-  for (const suit of SUITS) {
-    const g = ids
-      .filter((id) => decodeCard(id).suit === suit)
-      .sort((a, b) => rankValue(decodeCard(a).rank!) - rankValue(decodeCard(b).rank!))
-    if (g.length > 0) groups.push(g)
-  }
-  const jokers = ids.filter((id) => decodeCard(id).printed)
-  if (jokers.length > 0) groups.push(jokers)
-  return groups.length > 0 ? groups : [[]]
+/** Suit-then-rank, printed jokers last — the default tidy arrangement. */
+function sortHand(ids: readonly string[]): string[] {
+  const suitIndex = (s: string | null) => (s ? SUITS.indexOf(s as (typeof SUITS)[number]) : 99)
+  return [...ids].sort((a, b) => {
+    const ca = decodeCard(a)
+    const cb = decodeCard(b)
+    if (ca.printed !== cb.printed) return ca.printed ? 1 : -1
+    if (ca.suit !== cb.suit) return suitIndex(ca.suit) - suitIndex(cb.suit)
+    return rankValue(ca.rank ?? 'A') - rankValue(cb.rank ?? 'A')
+  })
 }
 
 export default function RummyBoard({
@@ -84,23 +75,53 @@ export default function RummyBoard({
   const v: RummyView | null = parsed.success ? parsed.data : null
   const myHand = useMemo(() => v?.myHand ?? [], [v?.myHand])
 
-  // Local arrangement: a partition of my hand into groups. Server order is
-  // meaningless; arranging is client-side and survives re-renders. New
-  // cards (draws) arrive as their own group so they're easy to spot.
-  const [groups, setGroups] = useState<string[][]>([])
-  const [selected, setSelected] = useState<string[]>([])
+  // Local, personal arrangement of my cards. Server order is irrelevant;
+  // draws append on the right (briefly highlighted), departed cards drop out.
+  const [order, setOrder] = useState<string[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [justDrawn, setJustDrawn] = useState<string | null>(null)
+  const prevHandRef = useRef<string[]>([])
 
   useEffect(() => {
-    setGroups((prev) => {
+    const prevSet = new Set(prevHandRef.current)
+    const freshFromServer = myHand.filter((id) => !prevSet.has(id))
+    prevHandRef.current = [...myHand]
+    if (myHand.length === 14 && freshFromServer.length === 1) {
+      setJustDrawn(freshFromServer[0]!)
+    } else if (myHand.length !== 14) {
+      setJustDrawn(null)
+    }
+
+    setOrder((prev) => {
       const inHand = new Set(myHand)
-      const kept = prev.map((g) => g.filter((id) => inHand.has(id))).filter((g) => g.length > 0)
-      const seen = new Set(kept.flat())
-      const fresh = myHand.filter((id) => !seen.has(id))
-      if (kept.length === 0) return sortIntoSuitGroups(fresh)
-      return fresh.length > 0 ? [...kept, fresh] : kept
+      const kept = prev.filter((id) => inHand.has(id))
+      const keptSet = new Set(kept)
+      const fresh = myHand.filter((id) => !keptSet.has(id))
+      if (kept.length === 0) return sortHand(myHand)
+      return fresh.length > 0 ? [...kept, ...fresh] : kept
     })
-    setSelected((prev) => prev.filter((id) => myHand.includes(id)))
+    setSelected((prev) => (prev && myHand.includes(prev) ? prev : null))
   }, [myHand])
+
+  // Auto-declare: is there a finish card whose remaining 13 form a winning
+  // show? Prefer the selected card as the throw-away.
+  const declareInfo = useMemo(() => {
+    if (!v || v.winnerId !== null || v.phase !== 'discard' || !isMyTurn || myHand.length !== 14) {
+      return null
+    }
+    const tryOrder =
+      selected && myHand.includes(selected)
+        ? [selected, ...myHand.filter((id) => id !== selected)]
+        : myHand
+    for (const finish of tryOrder) {
+      const melds = findWinningArrangement(
+        myHand.filter((id) => id !== finish),
+        v.wildRank,
+      )
+      if (melds) return { finishCardId: finish, melds }
+    }
+    return null
+  }, [v, isMyTurn, myHand, selected])
 
   if (!v) {
     return <p className="text-ink-muted p-6 text-center text-sm">Couldn’t read the game state.</p>
@@ -117,28 +138,18 @@ export default function RummyBoard({
       if (!r.ok && r.error) toast(r.error, 'error')
     })
 
-  const toggle = (id: string) =>
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-
-  const groupSelection = () => {
-    if (selected.length === 0) return
-    setGroups((prev) => {
-      const sel = new Set(selected)
-      const kept = prev.map((g) => g.filter((id) => !sel.has(id))).filter((g) => g.length > 0)
-      return [...kept, [...selected]]
-    })
-    setSelected([])
+  const discardSelected = () => {
+    if (!selected) return
+    const cardId = selected
+    setSelected(null)
+    void send({ type: 'discard', cardId })
   }
 
-  // Declaration readiness: exactly one selected card is the finish card;
-  // the remaining groups must form a winning arrangement.
-  const finishCandidate = myDiscard && selected.length === 1 ? selected[0]! : null
-  const declarationCheck = finishCandidate
-    ? validateDeclaration(
-        groups.map((g) => g.filter((id) => id !== finishCandidate)).filter((g) => g.length > 0),
-        v.wildRank,
-      )
-    : null
+  const declare = () => {
+    if (!declareInfo) return
+    setSelected(null)
+    void send({ type: 'declare', ...declareInfo })
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-3">
@@ -163,19 +174,16 @@ export default function RummyBoard({
               <CardById
                 id={discardTop}
                 wildRank={v.wildRank}
-                className={`w-14 ${myDraw || (myDiscard && selected.length === 1) ? 'ring-gold ring-2' : ''}`}
-                disabled={!(myDraw || (myDiscard && selected.length === 1))}
+                className={`w-14 ${myDraw || (myDiscard && selected) ? 'ring-gold ring-2' : ''}`}
+                disabled={!(myDraw || (myDiscard && selected))}
                 onTap={
                   myDraw
                     ? () => void send({ type: 'draw', from: 'discard' })
-                    : myDiscard && selected.length === 1
-                      ? () => {
-                          const cardId = selected[0]!
-                          setSelected([])
-                          void send({ type: 'discard', cardId })
-                        }
+                    : myDiscard && selected
+                      ? discardSelected
                       : undefined
                 }
+                label={myDraw ? 'discard pile, tap to pick up' : 'discard pile'}
               />
             ) : (
               <div className="border-parchment/30 aspect-[5/7] w-14 rounded-lg border-2 border-dashed" />
@@ -199,9 +207,9 @@ export default function RummyBoard({
               : myDraw
                 ? 'Draw from the stock or pick up the discard'
                 : myDiscard
-                  ? selected.length === 1
-                    ? 'Tap the discard pile to throw it — or declare'
-                    : 'Select a card to discard, or arrange your groups'
+                  ? selected
+                    ? 'Tap the discard pile (or Discard) to throw it'
+                    : 'Select a card to discard — drag to rearrange'
                   : `Waiting for ${nameOf(v.currentPlayerId ?? '')}`}
         </p>
       </div>
@@ -245,77 +253,44 @@ export default function RummyBoard({
 
       <div className="flex-1" />
 
-      {/* ---- my hand, arranged in groups ---- */}
+      {/* ---- my hand ---- */}
       {!over && (
-        <div className="flex flex-col gap-1 pb-1">
-          <div className="flex flex-wrap items-end gap-x-1 gap-y-2">
-            {groups.map((group, gi) => {
-              const kind = classifyMeld(group, v.wildRank)
-              const badge = MELD_BADGE[kind]
-              return (
-                <div key={gi} className="flex min-w-0 flex-col items-start">
-                  <span
-                    className={`ml-4 rounded-t-md px-1.5 py-0.5 text-[9px] font-bold tracking-wider ${badge.className}`}
-                  >
-                    {badge.label}
-                  </span>
-                  <Hand
-                    items={group}
-                    getKey={(id) => id}
-                    selectedKeys={selected}
-                    onToggleKey={toggle}
-                    disabled={moving}
-                    cardWidth="clamp(52px, 15vw, 72px)"
-                    className="px-1 pt-3 pb-0"
-                    renderItem={(id, { selected: sel }) => (
-                      <CardById id={id} wildRank={v.wildRank} selected={sel} className="w-full" />
-                    )}
-                  />
-                </div>
-              )
-            })}
-          </div>
-
+        <div className="flex flex-col gap-2 pb-1">
           <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={() => {
-                setGroups(sortIntoSuitGroups(myHand))
-                setSelected([])
-              }}
-            >
+            <Button variant="ghost" size="md" onClick={() => setOrder(sortHand(order))}>
               Sort
             </Button>
+            {declareInfo && (
+              <span className="text-table animate-pulse-soft text-xs font-semibold">
+                Winning hand!
+              </span>
+            )}
+            <div className="flex-1" />
             <Button
               variant="secondary"
               size="md"
-              disabled={selected.length === 0 || moving}
-              onClick={groupSelection}
+              disabled={!myDiscard || !selected}
+              onClick={discardSelected}
             >
-              Group{selected.length > 1 ? ` (${selected.length})` : ''}
+              Discard
             </Button>
-            <div className="flex-1" />
-            <Button
-              size="md"
-              disabled={!declarationCheck?.ok || moving}
-              onClick={() => {
-                const finishCardId = finishCandidate!
-                const melds = groups
-                  .map((g) => g.filter((id) => id !== finishCardId))
-                  .filter((g) => g.length > 0)
-                setSelected([])
-                void send({ type: 'declare', finishCardId, melds })
-              }}
-            >
+            <Button size="md" disabled={!declareInfo || moving} onClick={declare}>
               Declare
             </Button>
           </div>
-          {myDiscard && finishCandidate && !declarationCheck?.ok && (
-            <p className="text-ink-faint px-1 text-right text-[11px]">
-              {declarationCheck?.reason ?? ''}
-            </p>
-          )}
+
+          <SortableHand
+            cards={order}
+            selectedKey={selected}
+            onTapCard={(id) => setSelected((prev) => (prev === id ? null : id))}
+            onReorder={setOrder}
+            selectDisabled={moving}
+            renderCard={(id, { selected: sel }) => (
+              <span className={id === justDrawn ? 'ring-gold block rounded-[9%] ring-2' : 'block'}>
+                <CardById id={id} wildRank={v.wildRank} selected={sel} className="w-full" />
+              </span>
+            )}
+          />
         </div>
       )}
     </div>

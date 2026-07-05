@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyMeld, scoreHand, validateDeclaration } from './melds'
+import { classifyMeld, findWinningArrangement, scoreHand, validateDeclaration } from './melds'
 
 // wild rank '9' in most tests below — so every 9 acts as a joker.
 const WILD = '9' as const
@@ -187,5 +187,92 @@ describe('scoreHand (losing hands)', () => {
   it('never counts jokers as deadwood', () => {
     const hand = ['JOK.0', 'JOK.1', '9S.0', '2H.0'] // no qualifying melds -> full count
     expect(scoreHand(hand, WILD)).toBe(2)
+  })
+})
+
+describe('findWinningArrangement (auto-declare)', () => {
+  it('finds a valid arrangement for a winning 13 and it passes validation', () => {
+    const winning = [
+      'AS.0',
+      '2S.0',
+      '3S.0',
+      '4S.0',
+      '5H.0',
+      '6H.0',
+      'JOK.0',
+      'KS.0',
+      'KH.0',
+      'KD.0',
+      'QS.0',
+      'QH.0',
+      '9C.0',
+    ]
+    // Shuffle the input order — arrangement must not depend on it.
+    const shuffled = [...winning].reverse()
+    const melds = findWinningArrangement(shuffled, WILD)
+    expect(melds).not.toBeNull()
+    expect(validateDeclaration(melds!, WILD).ok).toBe(true)
+    expect(melds!.flat().sort()).toEqual([...winning].sort())
+  })
+
+  it('solves hands that need a wild used as a bridge', () => {
+    const winning = [
+      '4C.0',
+      '5C.0',
+      '6C.0',
+      '10D.0',
+      'JD.0',
+      'QD.0',
+      '5S.0',
+      '7S.0',
+      '9S.0', // wild bridges 5S-[6S]-7S
+      '8H.0',
+      '8D.0',
+      '8C.0',
+      '8S.0',
+    ]
+    const melds = findWinningArrangement(winning, WILD)
+    expect(melds).not.toBeNull()
+    expect(validateDeclaration(melds!, WILD).ok).toBe(true)
+  })
+
+  it('returns null when the sequence requirements cannot be met', () => {
+    // Fully meldable into sets — but no second sequence is possible.
+    const setsOnly = [
+      'AS.0',
+      'AH.0',
+      'AD.0',
+      'JS.0',
+      'JH.0',
+      'JD.0',
+      '8S.0',
+      '8H.0',
+      '8D.0',
+      '5S.0',
+      '5H.0',
+      '5D.0',
+      '5C.0',
+    ]
+    expect(findWinningArrangement(setsOnly, WILD)).toBeNull()
+  })
+
+  it('returns null for near-misses and wrong sizes', () => {
+    const oneShort = [
+      'AS.0',
+      '2S.0',
+      '3S.0',
+      '4S.0',
+      '5H.0',
+      '6H.0',
+      'JOK.0',
+      'KS.0',
+      'KH.0',
+      'KD.0',
+      'QS.0',
+      'QH.0',
+      '2D.0', // 2D breaks the last set
+    ]
+    expect(findWinningArrangement(oneShort, WILD)).toBeNull()
+    expect(findWinningArrangement(oneShort.slice(0, 12), WILD)).toBeNull()
   })
 })

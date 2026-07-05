@@ -122,17 +122,20 @@ export function validateDeclaration(
  * left as deadwood or melded with a candidate containing it. 13 cards ->
  * 8k masks; memoized, fast.
  */
-export function scoreHand(ids: string[], wildRank: RummyRank | null): number {
-  const n = ids.length
-  const points = ids.map((id) => cardPoints(id, wildRank))
-  const fullPoints = Math.min(
-    points.reduce((a, b) => a + b, 0),
-    FULL_HAND_CAP,
-  )
-  if (n === 0) return 0
+interface MeldCandidate {
+  mask: number
+  seq: boolean
+  pure: boolean
+}
 
-  // Enumerate candidate melds (masks) of size 3..5 with their qualities.
-  const candidates: Array<{ mask: number; seq: boolean; pure: boolean }> = []
+/**
+ * Every valid meld among `ids` as a bitmask, sizes 3–5. Longer runs (6+)
+ * always decompose into 3–5 runs without changing validity or score, so
+ * this set is complete for both scoring and exact-cover searches.
+ */
+function enumerateMelds(ids: string[], wildRank: RummyRank | null): MeldCandidate[] {
+  const n = ids.length
+  const candidates: MeldCandidate[] = []
   const pick = (start: number, chosen: number[]): void => {
     if (chosen.length >= 3) {
       const meld = chosen.map((i) => ids[i]!)
@@ -154,6 +157,19 @@ export function scoreHand(ids: string[], wildRank: RummyRank | null): number {
     }
   }
   pick(0, [])
+  return candidates
+}
+
+export function scoreHand(ids: string[], wildRank: RummyRank | null): number {
+  const n = ids.length
+  const points = ids.map((id) => cardPoints(id, wildRank))
+  const fullPoints = Math.min(
+    points.reduce((a, b) => a + b, 0),
+    FULL_HAND_CAP,
+  )
+  if (n === 0) return 0
+
+  const candidates = enumerateMelds(ids, wildRank)
 
   // memo key: mask * 6 + pure(0/1)*3 + min(seqCount,2)
   const memo = new Map<number, number>()
@@ -182,4 +198,48 @@ export function scoreHand(ids: string[], wildRank: RummyRank | null): number {
   const addCapped = (a: number, b: number): number => Math.min(a + b, fullPoints)
 
   return Math.min(solve((1 << n) - 1, 0, 0), fullPoints)
+}
+
+/**
+ * Finds a winning arrangement of exactly 13 cards — every card in a valid
+ * meld, at least two sequences, at least one pure — or null if none exists.
+ * This is what lets the UI validate a declaration automatically instead of
+ * making the player build groups by hand; the returned melds are submitted
+ * as the declaration and re-checked by the server.
+ */
+export function findWinningArrangement(
+  ids: string[],
+  wildRank: RummyRank | null,
+): string[][] | null {
+  const n = ids.length
+  if (n !== 13) return null
+  const candidates = enumerateMelds(ids, wildRank)
+
+  const failed = new Set<number>() // (mask, pure, seqCapped) states with no cover
+  const chosen: MeldCandidate[] = []
+
+  const cover = (mask: number, pure: number, seq: number): boolean => {
+    if (mask === 0) return pure > 0 && seq >= 2
+    const key = mask * 6 + pure * 3 + seq
+    if (failed.has(key)) return false
+
+    const low = mask & -mask
+    for (const c of candidates) {
+      if ((c.mask & low) === 0 || (c.mask & mask) !== c.mask) continue
+      chosen.push(c)
+      if (cover(mask ^ c.mask, pure || c.pure ? 1 : 0, Math.min(2, seq + (c.seq ? 1 : 0)))) {
+        return true
+      }
+      chosen.pop()
+    }
+    failed.add(key)
+    return false
+  }
+
+  if (!cover((1 << n) - 1, 0, 0)) return null
+  return chosen.map((c) => {
+    const meld: string[] = []
+    for (let i = 0; i < n; i++) if (c.mask & (1 << i)) meld.push(ids[i]!)
+    return meld
+  })
 }
