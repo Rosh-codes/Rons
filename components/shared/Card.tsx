@@ -233,26 +233,89 @@ function CardFace({ rank, suit }: { rank: Rank; suit: Suit }) {
   )
 }
 
+// A full-body jester figure drawn as vector art, centered on (0,0) in a
+// ~140-unit-wide box, scaled and positioned per use.
+function Jester({ x, y, size }: { x: number; y: number; size: number }) {
+  const s = size / 140
+  const gold = '#c9a24b'
+  const red = '#b3402e'
+  const green = '#33604f'
+  const ink = '#2a241c'
+  const skin = '#f0d3ae'
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      {/* three-pointed jester hat with bells */}
+      <path
+        d="M0 -96 C -14 -90 -28 -82 -40 -70 C -52 -76 -64 -74 -60 -60 L -44 -44 C -30 -58 -14 -66 0 -68 C 14 -66 30 -58 44 -44 L 60 -60 C 64 -74 52 -76 40 -70 C 28 -82 14 -90 0 -96 Z"
+        fill={red}
+      />
+      <path
+        d="M0 -96 C 0 -68 0 -68 0 -68 C 14 -66 30 -58 44 -44 L 60 -60 C 64 -74 52 -76 40 -70 C 28 -82 14 -90 0 -96 Z"
+        fill={green}
+      />
+      <path d="M-6 -96 L6 -96 L4 -78 L-4 -78 Z" fill={gold} />
+      <circle cx={0} cy={-100} r={7} fill={gold} stroke={ink} strokeWidth={1.2} />
+      <circle cx={-62} cy={-58} r={7} fill={gold} stroke={ink} strokeWidth={1.2} />
+      <circle cx={62} cy={-58} r={7} fill={gold} stroke={ink} strokeWidth={1.2} />
+      {/* face */}
+      <circle cx={0} cy={-42} r={26} fill={skin} stroke={ink} strokeWidth={1.5} />
+      <path d="M-40 -46 C -30 -66 30 -66 40 -46 C 30 -54 -30 -54 -40 -46 Z" fill={ink} opacity={0.12} />
+      <circle cx={-9} cy={-46} r={3.4} fill={ink} />
+      <circle cx={9} cy={-46} r={3.4} fill={ink} />
+      <path d="M-11 -30 C -4 -24 4 -24 11 -30" fill="none" stroke={red} strokeWidth={3} strokeLinecap="round" />
+      {/* frilled collar */}
+      <path
+        d="M-46 -18 C -30 -34 30 -34 46 -18 C 34 -12 22 -18 12 -12 C 4 -18 -4 -18 -12 -12 C -22 -18 -34 -12 -46 -18 Z"
+        fill={gold}
+        stroke={ink}
+        strokeWidth={1.2}
+      />
+      {/* harlequin diamond tunic */}
+      <path d="M-42 -14 C -20 8 20 8 42 -14 L 34 70 C 12 82 -12 82 -34 70 Z" fill="#fdfbf4" stroke={ink} strokeWidth={1.5} />
+      <path d="M0 -6 L20 24 L0 54 L-20 24 Z" fill={red} />
+      <path d="M-32 12 L-16 30 L-30 52 L-40 34 Z" fill={green} />
+      <path d="M32 12 L16 30 L30 52 L40 34 Z" fill={green} />
+      <path d="M0 42 L14 60 L0 76 L-14 60 Z" fill={red} />
+    </g>
+  )
+}
+
 function JokerFace() {
-  // Jester hat from game-icons.net (CC BY 3.0, via react-icons/gi) —
-  // nested <svg> elements position like any SVG child.
+  const gold = '#c9a24b'
+  const red = '#b3402e'
   return (
     <>
+      {/* decorative inner frame */}
+      <rect
+        x={16}
+        y={16}
+        width={208}
+        height={304}
+        rx={14}
+        fill="none"
+        stroke={gold}
+        strokeWidth={2}
+        opacity={0.7}
+      />
+      {/* corner jester heads */}
       {[false, true].map((flip) => (
         <g key={flip ? 'br' : 'tl'} transform={flip ? 'rotate(180 120 168)' : undefined}>
-          <GiJesterHat x={14} y={34} width={40} height={40} color="#b3502e" aria-hidden />
+          <GiJesterHat x={16} y={32} width={38} height={38} color={red} aria-hidden />
         </g>
       ))}
-      <circle cx={120} cy={150} r={72} fill="#b3502e" opacity={0.09} />
-      <GiJesterHat x={56} y={86} width={128} height={128} color="#b3502e" aria-hidden />
+      {/* soft radial spotlight behind the jester */}
+      <circle cx={120} cy={150} r={92} fill={red} opacity={0.06} />
+      <Jester x={120} y={148} size={200} />
+      {/* nameplate */}
+      <rect x={54} y={244} width={132} height={40} rx={20} fill={red} opacity={0.1} />
       <text
         x={120}
-        y={262}
+        y={271}
         textAnchor="middle"
-        fontSize={28}
-        fontWeight={600}
+        fontSize={26}
+        fontWeight={700}
         letterSpacing={7}
-        fill="#b3502e"
+        fill={red}
         style={{ fontFamily: 'var(--font-display)' }}
       >
         JOKER
