@@ -1,6 +1,7 @@
 'use client'
 
 import { useId } from 'react'
+import { GiJesterHat } from 'react-icons/gi'
 import { useTap } from './useTap'
 
 /**
@@ -233,24 +234,24 @@ function CardFace({ rank, suit }: { rank: Rank; suit: Suit }) {
 }
 
 function JokerFace() {
-  // Five-point star, drawn once and mirrored in the corners like an index.
-  const star =
-    'M0 -30 L8.8 -9.3 L31 -9.3 L13.5 4.6 L19.8 26 L0 13.5 L-19.8 26 L-13.5 4.6 L-31 -9.3 L-8.8 -9.3 Z'
+  // Jester hat from game-icons.net (CC BY 3.0, via react-icons/gi) —
+  // nested <svg> elements position like any SVG child.
   return (
     <>
       {[false, true].map((flip) => (
         <g key={flip ? 'br' : 'tl'} transform={flip ? 'rotate(180 120 168)' : undefined}>
-          <path d={star} transform="translate(33 58) scale(0.42)" fill="#b3502e" />
+          <GiJesterHat x={14} y={34} width={40} height={40} color="#b3502e" aria-hidden />
         </g>
       ))}
-      <path d={star} transform="translate(120 148) scale(1.7)" fill="#b3502e" />
+      <circle cx={120} cy={150} r={72} fill="#b3502e" opacity={0.09} />
+      <GiJesterHat x={56} y={86} width={128} height={128} color="#b3502e" aria-hidden />
       <text
         x={120}
-        y={242}
+        y={262}
         textAnchor="middle"
-        fontSize={30}
+        fontSize={28}
         fontWeight={600}
-        letterSpacing={6}
+        letterSpacing={7}
         fill="#b3502e"
         style={{ fontFamily: 'var(--font-display)' }}
       >

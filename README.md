@@ -90,6 +90,10 @@ The whole point of the codebase. You touch **three files in your game's folder p
 
 That's it — lobby listing, room creation, seating, turn indicator, realtime sync, redaction plumbing, reconnect, game-over and rematch all work for your game with zero core changes. **If a game seems to need a core change, stop and treat it as a bug in the seam** — fix the interface, don't leak rules upward.
 
+## Credits
+
+Joker card art uses the “Jester hat” icon from [game-icons.net](https://game-icons.net) (Lorc/Delapouite et al., [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), via [react-icons](https://react-icons.github.io/react-icons/). All other card and tile art is drawn in this repo (public domain shapes).
+
 ## Scripts
 
 | Command                                                       | What                                                        |
