@@ -16,7 +16,7 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: 'Baithak',
+  title: 'Rons',
   description: 'A calm digital tabletop for turn-based games with friends.',
 }
 

@@ -1,8 +1,8 @@
 {
-  "name": "baithak",
+  "name": "rons",
   "version": "0.1.0",
   "private": true,
-  "description": "Baithak — a calm, mobile-first multiplayer tabletop for turn-based games. Games are plugins; the core is game-blind.",
+  "description": "Rons — a calm, mobile-first multiplayer tabletop for turn-based games. Games are plugins; the core is game-blind.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

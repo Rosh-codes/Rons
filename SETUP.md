@@ -1,4 +1,4 @@
-# Baithak — first-time setup
+# Rons — first-time setup
 
 Cloud-project workflow (no local Docker). Takes ~10 minutes.
 

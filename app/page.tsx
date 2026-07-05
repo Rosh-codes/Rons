@@ -17,7 +17,7 @@ export default function HomePage() {
   const [busy, setBusy] = useState<'create' | 'join' | null>(null)
 
   useEffect(() => {
-    setName(localStorage.getItem('baithak-name') ?? '')
+    setName(localStorage.getItem('rons-name') ?? '')
   }, [])
 
   function rememberName(): string | null {
@@ -26,7 +26,7 @@ export default function HomePage() {
       toast('Pick a name first', 'error')
       return null
     }
-    localStorage.setItem('baithak-name', trimmed)
+    localStorage.setItem('rons-name', trimmed)
     return trimmed
   }
 
@@ -66,7 +66,7 @@ export default function HomePage() {
   return (
     <div className="pt-safe pb-safe px-safe mx-auto flex min-h-dvh w-full max-w-md flex-col">
       <header className="pt-14 pb-10 text-center">
-        <h1 className="font-display text-ink text-5xl font-semibold tracking-tight">Baithak</h1>
+        <h1 className="font-display text-ink text-5xl font-semibold tracking-tight">Rons</h1>
         <p className="text-ink-muted mt-2 text-sm">
           A calm table for turn-based games with friends.
         </p>

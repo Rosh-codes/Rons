@@ -22,7 +22,7 @@ export function getSupabaseBrowser(): SupabaseClient<Database> {
       persistSession: true,
       autoRefreshToken: true,
       // Anonymous sessions in localStorage are the player's rejoin identity.
-      storageKey: 'baithak-auth',
+      storageKey: 'rons-auth',
     },
   })
   return client
