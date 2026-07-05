@@ -140,8 +140,9 @@ export function SortableHand({
     const el = containerRef.current
     if (!el) return
     const observer = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width
-      if (w) setWidth(w)
+      const w = Math.round(entries[0]?.contentRect.width ?? 0)
+      // Quantize and ignore sub-pixel noise so layout math can't oscillate.
+      if (w > 0) setWidth((prev) => (Math.abs(prev - w) < 1 ? prev : w))
     })
     observer.observe(el)
     return () => observer.disconnect()
@@ -184,7 +185,6 @@ export function SortableHand({
         role="listbox"
         aria-label="your hand"
         className={`flex w-full items-end ${className}`}
-        style={{ paddingRight: Math.max(0, cardWidth - sliceWidth) }}
       >
         <SortableContext items={[...cards]} strategy={horizontalListSortingStrategy}>
           {cards.map((id, index) => (
@@ -202,6 +202,17 @@ export function SortableHand({
             </SortableCard>
           ))}
         </SortableContext>
+        {/* Reserves room for the last card's art overhang. Must be CONTENT,
+            not container padding: with border-box sizing, padding shrinks
+            the content box that the ResizeObserver measures, creating a
+            measure -> pad -> re-measure feedback loop (visible as the hand
+            shaking, worst at 14 cards where the math alternated between
+            two fixed points). */}
+        <div
+          aria-hidden
+          className="shrink-0"
+          style={{ width: Math.max(0, cardWidth - sliceWidth) }}
+        />
       </div>
       {/* No drop animation: after a throw, flying the ghost back into the
           hand right before the server removes the card reads as a glitch. */}
