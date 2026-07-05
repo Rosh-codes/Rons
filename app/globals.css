@@ -1,0 +1,112 @@
+@import 'tailwindcss';
+
+/*
+ * Baithak design tokens — a refined modern digital tabletop.
+ * One warm surface tone, terracotta accent, deep quiet green for the table.
+ * No felt textures, no chrome, no casino.
+ */
+@theme {
+  --color-surface: #efe9dc; /* warm linen */
+  --color-surface-raised: #faf6ec;
+  --color-surface-deep: #e3dbc9;
+  --color-ink: #2a241c;
+  --color-ink-muted: #766b58;
+  --color-ink-faint: #a89d88;
+  --color-accent: #b3502e; /* terracotta */
+  --color-accent-deep: #8f3d20;
+  --color-accent-soft: #f2dccb;
+  --color-table: #33604f; /* deep quiet green */
+  --color-table-deep: #264c3d;
+  --color-parchment: #fdfbf4; /* card faces */
+  --color-gold: #c9a24b;
+  --color-vermillion: #b3402e; /* red suits */
+  --color-danger: #a33d2f;
+
+  --font-display: var(--font-fraunces), 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-body: var(--font-inter), system-ui, -apple-system, sans-serif;
+
+  --shadow-card: 0 1px 2px rgb(42 36 28 / 0.1), 0 4px 12px rgb(42 36 28 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(42 36 28 / 0.14), 0 14px 28px rgb(42 36 28 / 0.24);
+  --shadow-panel: 0 1px 3px rgb(42 36 28 / 0.08), 0 8px 24px rgb(42 36 28 / 0.1);
+
+  --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
+  --animate-rise-in: rise-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.18s ease-out both;
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- base ---------------------------------------------------------- */
+
+html {
+  /* clip, not hidden: no accidental horizontal scroll, no new scroll container */
+  overflow-x: clip;
+}
+
+body {
+  /* 100dvh-safe: the shell uses min-h-dvh; never 100vh anywhere. */
+  min-height: 100dvh;
+  overflow-x: clip;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- utilities ------------------------------------------------------ */
+
+@utility touch-card {
+  /* Every tappable play-surface element: no 300ms delay, no double-tap
+     zoom, no text selection, no callout on long-press. */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+
+@utility px-safe {
+  padding-left: max(env(safe-area-inset-left), 1rem);
+  padding-right: max(env(safe-area-inset-right), 1rem);
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+}

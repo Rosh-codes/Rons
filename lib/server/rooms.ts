@@ -1,0 +1,285 @@
+import 'server-only'
+import { ZodError } from 'zod'
+import { ApiError, IllegalMoveError } from '@/lib/core/errors'
+import { getGameDefinition } from '@/lib/core/game-registry'
+import type { AnyGameEngine, GameResult, Player } from '@/lib/core/types'
+import type { Database, Json } from '@/lib/db/database.types'
+import { getSupabaseService } from '@/lib/db/supabase-server'
+
+/**
+ * Game-blind room service. Everything here is driven purely through the
+ * GameEngine interface — if you're tempted to branch on a game type in this
+ * file, the engine seam is wrong; fix it there instead.
+ */
+
+type PlayerRow = Database['public']['Tables']['players']['Row']
+type RoomRow = Database['public']['Tables']['rooms']['Row']
+
+// Unambiguous alphabet (no 0/O/1/I/L) for join codes read aloud across a room.
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CODE_LENGTH = 6
+
+function generateCode(): string {
+  const bytes = new Uint8Array(CODE_LENGTH)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')
+}
+
+function toCorePlayers(rows: PlayerRow[]): Player[] {
+  return rows
+    .slice()
+    .sort((a, b) => a.seat - b.seat)
+    .map((r) => ({ id: r.id, displayName: r.display_name, seat: r.seat }))
+}
+
+async function loadRoom(roomId: string): Promise<RoomRow> {
+  const { data, error } = await getSupabaseService()
+    .from('rooms')
+    .select('*')
+    .eq('id', roomId)
+    .maybeSingle()
+  if (error) throw new ApiError(500, 'Failed to load room')
+  if (!data) throw new ApiError(404, 'Room not found')
+  return data
+}
+
+async function loadPlayers(roomId: string): Promise<PlayerRow[]> {
+  const { data, error } = await getSupabaseService()
+    .from('players')
+    .select('*')
+    .eq('room_id', roomId)
+    .order('seat')
+  if (error) throw new ApiError(500, 'Failed to load players')
+  return data
+}
+
+function requireMember(players: PlayerRow[], userId: string): PlayerRow {
+  const me = players.find((p) => p.user_id === userId)
+  if (!me) throw new ApiError(403, 'You are not a player in this room')
+  return me
+}
+
+/**
+ * Atomically commits a new engine state: redacts a view per player, CASes
+ * the authoritative row, updates the room's turn/status — all inside the
+ * commit_move Postgres function so a crash can't leave views out of sync
+ * with the authoritative state.
+ */
+async function commitState(opts: {
+  engine: AnyGameEngine
+  roomId: string
+  state: unknown
+  seed: string
+  players: PlayerRow[]
+  expectedVersion: number | null
+  result: GameResult | null
+}): Promise<void> {
+  const { engine, roomId, state, seed, players, expectedVersion, result } = opts
+
+  const views: Record<string, unknown> = {}
+  let currentPlayerId: string | null = null
+  for (const p of players) {
+    const view = engine.redactStateFor(state, p.id)
+    views[p.id] = view
+    currentPlayerId = view.currentPlayerId
+  }
+  const currentTurn = players.find((p) => p.id === currentPlayerId)?.seat ?? null
+
+  const { data: newVersion, error } = await getSupabaseService().rpc('commit_move', {
+    p_room_id: roomId,
+    p_expected_version: expectedVersion,
+    p_state: engine.serializeState(state) as Json,
+    p_seed: seed,
+    p_views: views as Json,
+    p_current_turn: currentTurn,
+    p_status: result ? 'finished' : 'playing',
+    p_result: (result ?? null) as Json,
+  })
+  if (error) {
+    console.error('[rooms] commit_move failed', error)
+    throw new ApiError(500, 'Failed to commit move')
+  }
+  if (newVersion === null) {
+    throw new ApiError(409, 'Another move was applied first — refresh and try again')
+  }
+}
+
+export async function createRoom(opts: {
+  userId: string
+  gameType: string
+  displayName: string
+}): Promise<{ roomId: string; code: string }> {
+  const { userId, gameType, displayName } = opts
+  try {
+    getGameDefinition(gameType)
+  } catch {
+    throw new ApiError(400, 'Unknown game type')
+  }
+
+  const svc = getSupabaseService()
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateCode()
+    const { data: room, error } = await svc
+      .from('rooms')
+      .insert({ code, game_type: gameType })
+      .select()
+      .single()
+    if (error) {
+      if (error.code === '23505') continue // code collision — regenerate
+      throw new ApiError(500, 'Failed to create room')
+    }
+    const { error: playerError } = await svc
+      .from('players')
+      .insert({ room_id: room.id, user_id: userId, display_name: displayName, seat: 0 })
+    if (playerError) throw new ApiError(500, 'Failed to seat host')
+    return { roomId: room.id, code: room.code }
+  }
+  throw new ApiError(500, 'Could not allocate a room code')
+}
+
+export async function joinRoom(opts: {
+  userId: string
+  code: string
+  displayName: string
+}): Promise<{ roomId: string; rejoined: boolean }> {
+  const { userId, code, displayName } = opts
+  const svc = getSupabaseService()
+
+  const { data: room, error } = await svc
+    .from('rooms')
+    .select('*')
+    .eq('code', code.toUpperCase())
+    .maybeSingle()
+  if (error) throw new ApiError(500, 'Failed to look up room')
+  if (!room) throw new ApiError(404, 'No room with that code')
+
+  const players = await loadPlayers(room.id)
+  const existing = players.find((p) => p.user_id === userId)
+  if (existing) {
+    // Rejoin: identity is the anonymous auth uid, so returning players keep
+    // their seat, name, and (via player_states) their hand.
+    await svc
+      .from('players')
+      .update({ connected: true, last_seen: new Date().toISOString() })
+      .eq('id', existing.id)
+    return { roomId: room.id, rejoined: true }
+  }
+
+  if (room.status !== 'lobby') throw new ApiError(409, 'This game has already started')
+  const { engine } = getGameDefinition(room.game_type)
+  if (players.length >= engine.maxPlayers) throw new ApiError(409, 'Room is full')
+
+  // Seat race (two joins at once) is caught by the unique(room_id, seat)
+  // constraint; retry with a fresh seat number.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const seats = await loadPlayers(room.id)
+    if (seats.length >= engine.maxPlayers) throw new ApiError(409, 'Room is full')
+    const nextSeat = seats.reduce((max, p) => Math.max(max, p.seat), -1) + 1
+    const { error: insertError } = await svc
+      .from('players')
+      .insert({ room_id: room.id, user_id: userId, display_name: displayName, seat: nextSeat })
+    if (!insertError) return { roomId: room.id, rejoined: false }
+    if (insertError.code !== '23505') throw new ApiError(500, 'Failed to join room')
+  }
+  throw new ApiError(409, 'Could not grab a seat — try again')
+}
+
+export async function startGame(opts: { userId: string; roomId: string }): Promise<void> {
+  const room = await loadRoom(opts.roomId)
+  if (room.status !== 'lobby') throw new ApiError(409, 'Game already started')
+
+  const players = await loadPlayers(room.id)
+  const me = requireMember(players, opts.userId)
+  if (me.seat !== 0) throw new ApiError(403, 'Only the host can start the game')
+
+  const { engine } = getGameDefinition(room.game_type)
+  if (players.length < engine.minPlayers) {
+    throw new ApiError(409, `Need at least ${engine.minPlayers} players`)
+  }
+  if (players.length > engine.maxPlayers) {
+    throw new ApiError(409, `At most ${engine.maxPlayers} players`)
+  }
+
+  const seed = crypto.randomUUID()
+  const state = engine.createInitialState(toCorePlayers(players), seed)
+  await commitState({
+    engine,
+    roomId: room.id,
+    state,
+    seed,
+    players,
+    expectedVersion: null,
+    result: null,
+  })
+}
+
+export async function applyPlayerMove(opts: {
+  userId: string
+  roomId: string
+  move: Record<string, unknown>
+}): Promise<void> {
+  const room = await loadRoom(opts.roomId)
+  if (room.status !== 'playing') throw new ApiError(409, 'Game is not in progress')
+
+  const players = await loadPlayers(room.id)
+  const me = requireMember(players, opts.userId)
+  const { engine } = getGameDefinition(room.game_type)
+
+  const { data: gs, error } = await getSupabaseService()
+    .from('game_states')
+    .select('state, seed, version')
+    .eq('room_id', room.id)
+    .maybeSingle()
+  if (error || !gs) throw new ApiError(500, 'Failed to load game state')
+
+  const state = engine.deserializeState(gs.state)
+  // Stamp the authenticated player id — the client-sent value is ignored,
+  // so nobody can move on someone else's behalf.
+  const move = { ...opts.move, playerId: me.id }
+
+  let nextState: unknown
+  try {
+    nextState = engine.applyMove(state, move)
+  } catch (err) {
+    if (err instanceof IllegalMoveError || err instanceof ZodError) {
+      throw new ApiError(422, err instanceof IllegalMoveError ? err.message : 'Malformed move')
+    }
+    throw err
+  }
+
+  await commitState({
+    engine,
+    roomId: room.id,
+    state: nextState,
+    seed: gs.seed,
+    players,
+    expectedVersion: gs.version,
+    result: engine.checkGameOver(nextState),
+  })
+
+  await getSupabaseService()
+    .from('players')
+    .update({ last_seen: new Date().toISOString() })
+    .eq('id', me.id)
+}
+
+export async function rematch(opts: { userId: string; roomId: string }): Promise<void> {
+  const room = await loadRoom(opts.roomId)
+  if (room.status !== 'finished') throw new ApiError(409, 'Game is still in progress')
+
+  const players = await loadPlayers(room.id)
+  requireMember(players, opts.userId) // any seated player may deal the next game
+
+  const { engine } = getGameDefinition(room.game_type)
+  const seed = crypto.randomUUID()
+  const state = engine.createInitialState(toCorePlayers(players), seed)
+  await commitState({
+    engine,
+    roomId: room.id,
+    state,
+    seed,
+    players,
+    expectedVersion: null,
+    result: null,
+  })
+}
