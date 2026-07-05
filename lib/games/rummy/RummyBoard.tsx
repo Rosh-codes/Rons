@@ -71,9 +71,14 @@ export default function RummyBoard({
   submitMove,
   moving,
 }: BoardProps) {
-  const parsed = rummyViewSchema.safeParse(view)
-  const v: RummyView | null = parsed.success ? parsed.data : null
-  const myHand = useMemo(() => v?.myHand ?? [], [v?.myHand])
+  // Parse once per server view — `view` is reference-stable between syncs.
+  // Re-parsing every render would mint new array identities and re-fire the
+  // reconcile effect below in a loop.
+  const v: RummyView | null = useMemo(() => {
+    const parsed = rummyViewSchema.safeParse(view)
+    return parsed.success ? parsed.data : null
+  }, [view])
+  const myHand = useMemo(() => v?.myHand ?? [], [v])
 
   // Local, personal arrangement of my cards. Server order is irrelevant;
   // draws append on the right (briefly highlighted), departed cards drop out.
@@ -98,7 +103,10 @@ export default function RummyBoard({
       const keptSet = new Set(kept)
       const fresh = myHand.filter((id) => !keptSet.has(id))
       if (kept.length === 0) return sortHand(myHand)
-      return fresh.length > 0 ? [...kept, ...fresh] : kept
+      // Bail out with the same reference when nothing changed, so this
+      // effect can never feed its own re-render.
+      if (fresh.length === 0 && kept.length === prev.length) return prev
+      return [...kept, ...fresh]
     })
     setSelected((prev) => (prev && myHand.includes(prev) ? prev : null))
   }, [myHand])
