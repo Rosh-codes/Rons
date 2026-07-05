@@ -111,12 +111,15 @@ describe.skipIf(!enabled)('RLS hidden-information guarantees', () => {
   })
 
   it('hides the authoritative game_states table (and the seed) from every client', async () => {
+    // Two acceptable lockouts: "permission denied" (no table GRANT for the
+    // authenticated role — the current setup) or an empty result (RLS with
+    // no policies). Either way, zero rows may come back.
     const [a, b] = await Promise.all([
       clientA.from('game_states').select('*'),
       clientB.from('game_states').select('*'),
     ])
-    expect(a.data).toEqual([])
-    expect(b.data).toEqual([])
+    expect(a.data ?? []).toEqual([])
+    expect(b.data ?? []).toEqual([])
   })
 
   it('rejects client writes to game state and views', async () => {

@@ -32,13 +32,19 @@ function toCorePlayers(rows: PlayerRow[]): Player[] {
     .map((r) => ({ id: r.id, displayName: r.display_name, seat: r.seat }))
 }
 
+/** Log the real Supabase error server-side, return a client-safe ApiError. */
+function dbError(context: string, error: unknown): ApiError {
+  console.error(`[rooms] ${context}`, error)
+  return new ApiError(500, `Failed to ${context}`)
+}
+
 async function loadRoom(roomId: string): Promise<RoomRow> {
   const { data, error } = await getSupabaseService()
     .from('rooms')
     .select('*')
     .eq('id', roomId)
     .maybeSingle()
-  if (error) throw new ApiError(500, 'Failed to load room')
+  if (error) throw dbError('load room', error)
   if (!data) throw new ApiError(404, 'Room not found')
   return data
 }
@@ -49,7 +55,7 @@ async function loadPlayers(roomId: string): Promise<PlayerRow[]> {
     .select('*')
     .eq('room_id', roomId)
     .order('seat')
-  if (error) throw new ApiError(500, 'Failed to load players')
+  if (error) throw dbError('load players', error)
   return data
 }
 
@@ -126,12 +132,12 @@ export async function createRoom(opts: {
       .single()
     if (error) {
       if (error.code === '23505') continue // code collision — regenerate
-      throw new ApiError(500, 'Failed to create room')
+      throw dbError('create room', error)
     }
     const { error: playerError } = await svc
       .from('players')
       .insert({ room_id: room.id, user_id: userId, display_name: displayName, seat: 0 })
-    if (playerError) throw new ApiError(500, 'Failed to seat host')
+    if (playerError) throw dbError('seat host', playerError)
     return { roomId: room.id, code: room.code }
   }
   throw new ApiError(500, 'Could not allocate a room code')
@@ -150,7 +156,7 @@ export async function joinRoom(opts: {
     .select('*')
     .eq('code', code.toUpperCase())
     .maybeSingle()
-  if (error) throw new ApiError(500, 'Failed to look up room')
+  if (error) throw dbError('look up room', error)
   if (!room) throw new ApiError(404, 'No room with that code')
 
   const players = await loadPlayers(room.id)
@@ -179,7 +185,7 @@ export async function joinRoom(opts: {
       .from('players')
       .insert({ room_id: room.id, user_id: userId, display_name: displayName, seat: nextSeat })
     if (!insertError) return { roomId: room.id, rejoined: false }
-    if (insertError.code !== '23505') throw new ApiError(500, 'Failed to join room')
+    if (insertError.code !== '23505') throw dbError('join room', insertError)
   }
   throw new ApiError(409, 'Could not grab a seat — try again')
 }
@@ -230,7 +236,7 @@ export async function applyPlayerMove(opts: {
     .select('state, seed, version')
     .eq('room_id', room.id)
     .maybeSingle()
-  if (error || !gs) throw new ApiError(500, 'Failed to load game state')
+  if (error || !gs) throw dbError('load game state', error ?? new Error('missing game_states row'))
 
   const state = engine.deserializeState(gs.state)
   // Stamp the authenticated player id — the client-sent value is ignored,

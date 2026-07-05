@@ -70,10 +70,12 @@ npm run test:rls
 
 (Uses `.env.local`; requires steps 2 & 4.)
 
-Manual spot-check, if you want to see it with your own eyes: while a game is running, open devtools in window A → Network → the `player_states` fetch: the response contains only A's own row. The authoritative `game_states` table returns `[]` for any client query.
+Manual spot-check, if you want to see it with your own eyes: while a game is running, open devtools in window A → Network → the `player_states` fetch: the response contains only A's own row. Any client query against the authoritative `game_states` table is refused outright (permission denied).
 
 ## Troubleshooting
 
 - **"Could not start an anonymous session"** → step 2 skipped.
+- **500 "Failed to create room" (or any API 500) right after setup** → most likely `permission denied for table rooms`: newer Supabase projects grant the API roles **no table privileges by default**, so RLS policies alone aren't enough. The `…_grants.sql` migration fixes this — make sure `supabase db push` applied **all** migrations (`supabase migration list` shows local vs remote). The real database error is logged by the dev server console, so check there first.
 - **Moves apply only after refresh / no live sync** → migrations not pushed (realtime publication missing), or your Supabase project pauses on free-tier inactivity — open the dashboard to wake it.
 - **`Missing NEXT_PUBLIC_SUPABASE_URL…`** → `.env.local` absent or dev server not restarted after editing it.
+- **Dev-only weirdness: API routes suddenly 404/500 with `__webpack_modules__[moduleId] is not a function`** → stale `.next` cache (often after mixing `npm run build` and `npm run dev`). Stop the server, `rm -rf .next`, restart.

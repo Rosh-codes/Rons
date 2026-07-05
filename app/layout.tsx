@@ -31,7 +31,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${fraunces.variable} ${inter.variable}`}>
-      <body>
+      {/* suppressHydrationWarning: browser extensions inject attributes into
+          <body> before React hydrates; that's noise, not a bug. */}
+      <body suppressHydrationWarning>
         {children}
         <ToastViewport />
       </body>
