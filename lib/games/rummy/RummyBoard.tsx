@@ -1,9 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import type { BoardProps } from '@/lib/core/board-props'
+import { playSound, preloadSounds } from '@/lib/sound'
 import { Button } from '@/components/shared/Button'
 import { PlayingCard, type Rank, type Suit } from '@/components/shared/Card'
+import { DealAnimation } from '@/components/shared/DealAnimation'
 import { SortableHand } from '@/components/shared/SortableHand'
 import { toast } from '@/components/shared/Toast'
 import { decodeCard, rankValue, SUITS, type RummyRank } from './cards'
@@ -86,6 +89,52 @@ export default function RummyBoard({
   const [selected, setSelected] = useState<string | null>(null)
   const [justDrawn, setJustDrawn] = useState<string | null>(null)
   const prevHandRef = useRef<string[]>([])
+
+  // ---- deal-in effect + card sounds ---------------------------------------
+  const [dealing, setDealing] = useState(false)
+  const dealKeyRef = useRef<string | null>(null)
+  const prevDiscardLenRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    preloadSounds(['card-deal', 'card-draw', 'card-place', 'card-fan', 'card-shuffle'])
+  }, [])
+
+  useEffect(() => {
+    if (!v) return
+    // A fresh deal (game start or rematch): untouched initial position.
+    const isInitial =
+      v.winnerId === null &&
+      v.phase === 'draw' &&
+      v.discard.length === 1 &&
+      v.myHand.length === 13 &&
+      v.players.every((p) => p.handCount === 13)
+    const dealKey = `${v.wildIndicatorId}|${v.discard[0]}`
+    if (isInitial && dealKeyRef.current !== dealKey) {
+      dealKeyRef.current = dealKey
+      prevDiscardLenRef.current = v.discard.length
+      setDealing(true)
+    }
+  }, [v])
+
+  useEffect(() => {
+    // Table sounds for everyone: a growing discard pile is a card being
+    // thrown; a shrinking one is someone picking it up.
+    const len = v?.discard.length ?? null
+    const prev = prevDiscardLenRef.current
+    prevDiscardLenRef.current = len
+    if (len === null || prev === null || dealing) return
+    if (len > prev) playSound('card-place')
+    else if (len < prev) playSound('card-draw')
+  }, [v?.discard.length, v, dealing])
+
+  useEffect(() => {
+    // My own draw from the stock (discard pickups are covered above).
+    if (myHand.length === 14 && prevHandRef.current.length === 13 && !dealing) {
+      playSound('card-draw')
+    }
+    // (prevHandRef itself is maintained by the hand-reconcile effect below.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myHand])
 
   useEffect(() => {
     const prevSet = new Set(prevHandRef.current)
@@ -172,7 +221,18 @@ export default function RummyBoard({
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="relative flex flex-1 flex-col gap-3">
+      <AnimatePresence>
+        {dealing && (
+          <DealAnimation
+            playerIds={v.players.map((p) => p.playerId)}
+            meId={me.id}
+            cardsEach={13}
+            onDone={() => setDealing(false)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* ---- the table ---- */}
       <div className="bg-table shadow-panel rounded-3xl p-4">
         <div className="flex items-start justify-center gap-5">
