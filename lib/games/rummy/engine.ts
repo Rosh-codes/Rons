@@ -54,6 +54,7 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
       wildRank,
       seed,
       reshuffles: 0,
+      turnCount: 0,
       winnerId: null,
       declaration: null,
       scores: null,
@@ -94,6 +95,7 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
             phase: 'discard',
             hands: { ...state.hands, [m.playerId]: [...hand, top] },
             discard: state.discard.slice(0, -1),
+            turnCount: state.turnCount + 1,
           }
         }
 
@@ -117,6 +119,7 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
           stock: stock.slice(0, -1),
           discard,
           reshuffles,
+          turnCount: state.turnCount + 1,
         }
       }
 
@@ -130,6 +133,7 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
           hands: { ...state.hands, [m.playerId]: hand.filter((_, i) => i !== idx) },
           discard: [...state.discard, m.cardId],
           currentPlayerId: nextPlayerAfter(state.players, m.playerId).id,
+          turnCount: state.turnCount + 1,
         }
       }
 
@@ -168,6 +172,7 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
           scores,
           hands: { ...state.hands, [m.playerId]: remaining },
           discard: [...state.discard, m.finishCardId],
+          turnCount: state.turnCount + 1,
         }
       }
     }
@@ -194,6 +199,7 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
       discard: [...state.discard], // table-public: everyone saw these fall
       wildIndicatorId: state.wildIndicatorId,
       wildRank: state.wildRank,
+      turnCount: state.turnCount,
       winnerId: state.winnerId,
       declaration: state.declaration, // public once the round ends
       scores: state.scores,

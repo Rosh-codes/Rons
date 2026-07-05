@@ -44,8 +44,10 @@ export function DealAnimation({ playerIds, meId, cardsEach, onDone }: DealAnimat
     playSound('card-shuffle')
 
     const total = playerIds.length * cardsEach
-    // Whole sequence caps at ~2.4s regardless of table size.
-    const interval = Math.min(90, Math.max(40, 2400 / total))
+    // Real-dealer pacing: ~170ms per card at a 2-player table, gently
+    // compressing for bigger tables so the whole thing stays around 4–5s
+    // (tap to skip is always there).
+    const interval = Math.min(170, Math.max(60, 5200 / total))
     const others = playerIds.filter((id) => id !== meId)
 
     let step = 0
@@ -71,7 +73,10 @@ export function DealAnimation({ playerIds, meId, cardsEach, onDone }: DealAnimat
         dy = -h * 0.38
       }
       const key = step
-      setFlights((prev) => [...prev.slice(-6), { key, dx, dy, rotate: (Math.random() - 0.5) * 40 }])
+      setFlights((prev) => [
+        ...prev.slice(-12),
+        { key, dx, dy, rotate: (Math.random() - 0.5) * 40 },
+      ])
       setRound(Math.floor(step / playerIds.length) + 1)
       playSound('card-deal', { volume: 0.5 })
       step += 1
@@ -105,13 +110,20 @@ export function DealAnimation({ playerIds, meId, cardsEach, onDone }: DealAnimat
         ))}
       </div>
 
-      {/* cards in flight */}
+      {/* cards in flight — they stay opaque for most of the path and only
+          melt away on arrival, which reads as landing on the pile */}
       {flights.map((f) => (
         <motion.div
           key={f.key}
           initial={{ x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 }}
-          animate={{ x: f.dx, y: f.dy, rotate: f.rotate, opacity: 0, scale: 0.72 }}
-          transition={{ duration: 0.38, ease: 'easeOut' }}
+          animate={{
+            x: f.dx,
+            y: f.dy,
+            rotate: f.rotate,
+            opacity: [1, 1, 1, 0],
+            scale: 0.8,
+          }}
+          transition={{ duration: 0.6, ease: [0.22, 0.72, 0.35, 1] }}
           onAnimationComplete={() => setFlights((prev) => prev.filter((p) => p.key !== f.key))}
           className="pointer-events-none absolute top-1/2 left-1/2 -mt-8 -ml-6"
         >

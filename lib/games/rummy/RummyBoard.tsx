@@ -101,15 +101,12 @@ export default function RummyBoard({
 
   useEffect(() => {
     if (!v) return
-    // A fresh deal (game start or rematch): untouched initial position.
-    const isInitial =
-      v.winnerId === null &&
-      v.phase === 'draw' &&
-      v.discard.length === 1 &&
-      v.myHand.length === 13 &&
-      v.players.every((p) => p.handCount === 13)
+    // A fresh deal: nobody has moved yet. turnCount comes from the engine,
+    // so a mid-game position that merely LOOKS initial (e.g. the opener was
+    // picked up and a card thrown back) can never re-trigger the deal-in.
+    const isFreshDeal = v.turnCount === 0 && v.winnerId === null
     const dealKey = `${v.wildIndicatorId}|${v.discard[0]}`
-    if (isInitial && dealKeyRef.current !== dealKey) {
+    if (isFreshDeal && dealKeyRef.current !== dealKey) {
       dealKeyRef.current = dealKey
       prevDiscardLenRef.current = v.discard.length
       setDealing(true)

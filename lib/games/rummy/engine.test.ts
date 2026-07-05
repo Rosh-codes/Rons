@@ -38,8 +38,10 @@ describe('initial deal', () => {
 describe('draw and discard', () => {
   it('draws from the stock, then requires a discard, then rotates the turn', () => {
     let state = deal()
+    expect(state.turnCount).toBe(0) // fresh deal — the client's deal-in cue
     const stockTop = state.stock[state.stock.length - 1]!
     state = rummyEngine.applyMove(state, { type: 'draw', playerId: 'p-anu', from: 'stock' })
+    expect(state.turnCount).toBe(1) // every applied move bumps it
     expect(state.hands['p-anu']).toHaveLength(14)
     expect(state.hands['p-anu']).toContain(stockTop)
     expect(state.phase).toBe('discard')

@@ -29,6 +29,9 @@ export const rummyStateSchema = z.object({
   /** Kept for deterministic stock reshuffles; never leaves the server. */
   seed: z.string(),
   reshuffles: z.number().int().nonnegative(),
+  /** Applied moves so far; 0 = untouched fresh deal. Default covers states
+   * persisted before this field existed. */
+  turnCount: z.number().int().nonnegative().default(0),
   winnerId: z.string().nullable(),
   declaration: z
     .object({ playerId: z.string(), melds: z.array(z.array(cardId)), finishCardId: cardId })
@@ -65,6 +68,8 @@ export const rummyViewSchema = z.object({
   discard: z.array(cardId),
   wildIndicatorId: cardId,
   wildRank: rankSchema,
+  /** 0 means nobody has moved yet — the board's cue to play the deal-in. */
+  turnCount: z.number().int().nonnegative(),
   winnerId: z.string().nullable(),
   declaration: z
     .object({ playerId: z.string(), melds: z.array(z.array(cardId)), finishCardId: cardId })
