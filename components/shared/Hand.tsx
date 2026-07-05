@@ -25,8 +25,9 @@ export interface HandProps<T> {
   items: readonly T[]
   getKey: (item: T) => string
   renderItem: (item: T, opts: { selected: boolean }) => ReactNode
-  selectedKey: string | null
-  onSelectKey: (key: string | null) => void
+  /** Multi-select: tapped keys toggle in and out (single-select = pass 0–1). */
+  selectedKeys: readonly string[]
+  onToggleKey: (key: string) => void
   /** Disable selection (e.g. not your turn / move in flight). */
   disabled?: boolean
   /** CSS width of one card, e.g. 'clamp(64px, 22vw, 96px)'. */
@@ -76,8 +77,8 @@ export function Hand<T>({
   items,
   getKey,
   renderItem,
-  selectedKey,
-  onSelectKey,
+  selectedKeys,
+  onToggleKey,
   disabled = false,
   cardWidth = 'clamp(64px, 22vw, 96px)',
   className = '',
@@ -86,12 +87,13 @@ export function Hand<T>({
     <div
       role="listbox"
       aria-label="your hand"
+      aria-multiselectable="true"
       className={`flex overflow-x-auto overflow-y-visible px-4 pt-4 pb-1 ${className}`}
       style={{ touchAction: 'pan-x' }}
     >
       {items.map((item, index) => {
         const key = getKey(item)
-        const selected = key === selectedKey
+        const selected = selectedKeys.includes(key)
         return (
           <HandSlot
             key={key}
@@ -100,7 +102,7 @@ export function Hand<T>({
             disabled={disabled}
             cardWidth={cardWidth}
             isFirst={index === 0}
-            onTap={() => onSelectKey(selected ? null : key)}
+            onTap={() => onToggleKey(key)}
           >
             {renderItem(item, { selected })}
           </HandSlot>

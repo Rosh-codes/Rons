@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { AnyGameEngine, GameEngine, MoveEnvelope, PlayerViewBase } from './types'
 import type { BoardProps } from './board-props'
 import { dummyEngine } from '@/lib/games/dummy/engine'
+import { rummyEngine } from '@/lib/games/rummy/engine'
 
 /**
  * THE ONLY FILE that maps a game type to its implementation.
@@ -36,6 +37,12 @@ function erase<S, M extends MoveEnvelope, V extends PlayerViewBase>(
 }
 
 const registry: Record<string, GameDefinition> = {
+  [rummyEngine.gameType]: {
+    engine: erase(rummyEngine),
+    displayName: 'Indian Rummy',
+    tagline: '13 cards, two sequences (one pure), first valid show wins.',
+    loadBoard: () => import('@/lib/games/rummy/RummyBoard'),
+  },
   [dummyEngine.gameType]: {
     engine: erase(dummyEngine),
     displayName: 'Tap Race',

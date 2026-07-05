@@ -15,6 +15,8 @@ export type Rank = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 
 export interface PlayingCardProps {
   rank?: Rank
   suit?: Suit
+  /** Printed joker face (takes precedence over rank/suit). */
+  joker?: boolean
   faceDown?: boolean
   selected?: boolean
   disabled?: boolean
@@ -230,6 +232,34 @@ function CardFace({ rank, suit }: { rank: Rank; suit: Suit }) {
   )
 }
 
+function JokerFace() {
+  // Five-point star, drawn once and mirrored in the corners like an index.
+  const star =
+    'M0 -30 L8.8 -9.3 L31 -9.3 L13.5 4.6 L19.8 26 L0 13.5 L-19.8 26 L-13.5 4.6 L-31 -9.3 L-8.8 -9.3 Z'
+  return (
+    <>
+      {[false, true].map((flip) => (
+        <g key={flip ? 'br' : 'tl'} transform={flip ? 'rotate(180 120 168)' : undefined}>
+          <path d={star} transform="translate(33 58) scale(0.42)" fill="#b3502e" />
+        </g>
+      ))}
+      <path d={star} transform="translate(120 148) scale(1.7)" fill="#b3502e" />
+      <text
+        x={120}
+        y={242}
+        textAnchor="middle"
+        fontSize={30}
+        fontWeight={600}
+        letterSpacing={6}
+        fill="#b3502e"
+        style={{ fontFamily: 'var(--font-display)' }}
+      >
+        JOKER
+      </text>
+    </>
+  )
+}
+
 function CardBack({ patternId }: { patternId: string }) {
   return (
     <>
@@ -254,6 +284,7 @@ function CardBack({ patternId }: { patternId: string }) {
 export function PlayingCard({
   rank,
   suit,
+  joker = false,
   faceDown = false,
   selected = false,
   disabled = false,
@@ -263,9 +294,11 @@ export function PlayingCard({
 }: PlayingCardProps) {
   const patternId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const tap = useTap(onTap, disabled)
-  const showFace = !faceDown && rank && suit
+  const showFace = !faceDown && !joker && rank && suit
 
-  const ariaLabel = label ?? (showFace ? `${rank} of ${suit}` : 'face-down card')
+  const ariaLabel =
+    label ??
+    (faceDown ? 'face-down card' : joker ? 'joker' : showFace ? `${rank} of ${suit}` : 'card')
 
   return (
     <button
@@ -304,6 +337,8 @@ export function PlayingCard({
         />
         {faceDown ? (
           <CardBack patternId={patternId} />
+        ) : joker ? (
+          <JokerFace />
         ) : showFace ? (
           <CardFace rank={rank} suit={suit} />
         ) : null}

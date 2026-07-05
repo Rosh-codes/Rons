@@ -144,8 +144,8 @@ export default function DummyBoard({
           <Hand
             items={v.myBoost.used ? [] : [{ key: 'boost', value: v.myBoost.value }]}
             getKey={(c) => c.key}
-            selectedKey={selected}
-            onSelectKey={setSelected}
+            selectedKeys={selected ? [selected] : []}
+            onToggleKey={(k) => setSelected(selected === k ? null : k)}
             disabled={!boostPlayable}
             cardWidth="clamp(64px, 18vw, 80px)"
             className="px-0 pt-4 pb-0"
