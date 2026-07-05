@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { IllegalMoveError } from '@/lib/core/errors'
 import type { Player } from '@/lib/core/types'
-import { decodeCard } from './cards'
+import { decodeCard, ensureNaturalWildIndicator } from './cards'
 import { rummyEngine } from './engine'
 import type { RummyState } from './types'
 
@@ -25,13 +25,37 @@ describe('initial deal', () => {
     expect(a.currentPlayerId).toBe('p-anu')
   })
 
-  it('turns up a wild indicator that is out of play and sets the wild rank', () => {
+  it('turns up a natural wild indicator that is out of play and sets the wild rank', () => {
     const state = deal()
     const everywhere = [...state.stock, ...state.discard, ...Object.values(state.hands).flat()]
     expect(everywhere).not.toContain(state.wildIndicatorId)
     expect(everywhere).toHaveLength(107) // all cards minus the indicator
     const indicator = decodeCard(state.wildIndicatorId)
-    expect(state.wildRank).toBe(indicator.printed ? 'A' : indicator.rank)
+    expect(indicator.printed).toBe(false)
+    expect(state.wildRank).toBe(indicator.rank)
+  })
+
+  it('never uses a printed joker as the wild indicator', () => {
+    for (let i = 0; i < 200; i++) {
+      const state = deal(`wild-indicator-${i}`)
+      expect(decodeCard(state.wildIndicatorId).printed).toBe(false)
+    }
+  })
+})
+
+describe('ensureNaturalWildIndicator', () => {
+  it('swaps a printed joker out of the indicator slot with the next natural card', () => {
+    const deck = ['JOK.0', 'JOK.1', '7H.0', '8S.1']
+    ensureNaturalWildIndicator(deck, 0)
+    expect(deck[0]).toBe('7H.0')
+    expect(deck[2]).toBe('JOK.0')
+    expect(deck).toHaveLength(4)
+  })
+
+  it('leaves a natural indicator untouched', () => {
+    const deck = ['9D.1', 'JOK.0', '8S.1']
+    ensureNaturalWildIndicator(deck, 0)
+    expect(deck).toEqual(['9D.1', 'JOK.0', '8S.1'])
   })
 })
 

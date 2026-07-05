@@ -21,8 +21,12 @@ export interface DecodedCard {
 const NUM_DECKS = 2
 const PRINTED_JOKERS_PER_DECK = 2
 
+export function isPrintedJoker(id: string): boolean {
+  return id.startsWith('JOK.')
+}
+
 export function decodeCard(id: string): DecodedCard {
-  if (id.startsWith('JOK.')) return { printed: true, rank: null, suit: null }
+  if (isPrintedJoker(id)) return { printed: true, rank: null, suit: null }
   const dot = id.indexOf('.')
   const face = dot === -1 ? id : id.slice(0, dot)
   const rank = face.slice(0, -1) as RummyRank
@@ -43,6 +47,22 @@ export function buildDeck(): string[] {
   }
   for (let j = 0; j < NUM_DECKS * PRINTED_JOKERS_PER_DECK; j++) ids.push(`JOK.${j}`)
   return ids
+}
+
+/**
+ * The turned-up wild indicator must be a natural card so its rank can be read.
+ * If the shuffled deal lands a printed joker in that slot, swap it with the
+ * next natural card in the deck tail — deterministic, no re-shuffle.
+ */
+export function ensureNaturalWildIndicator(deck: string[], indicatorIndex: number): void {
+  if (!isPrintedJoker(deck[indicatorIndex]!)) return
+  for (let i = indicatorIndex + 1; i < deck.length; i++) {
+    if (!isPrintedJoker(deck[i]!)) {
+      ;[deck[indicatorIndex], deck[i]] = [deck[i]!, deck[indicatorIndex]!]
+      return
+    }
+  }
+  throw new Error('No natural card available for wild indicator')
 }
 
 /** A=1 (low). Ace-high (14) is handled where sequences are checked. */

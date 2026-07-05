@@ -2,7 +2,7 @@ import { IllegalMoveError } from '@/lib/core/errors'
 import { createRng } from '@/lib/core/prng'
 import { bySeat, nextPlayerAfter } from '@/lib/core/turn'
 import type { GameEngine, GameResult, Player } from '@/lib/core/types'
-import { buildDeck, decodeCard, type RummyRank } from './cards'
+import { buildDeck, decodeCard, ensureNaturalWildIndicator, type RummyRank } from './cards'
 import { scoreHand, validateDeclaration } from './melds'
 import {
   rummyMoveSchema,
@@ -35,20 +35,21 @@ export const rummyEngine: GameEngine<RummyState, RummyMove, RummyView> = {
       cursor += HAND_SIZE
     }
 
-    // User rule: one card is turned onto the table as the wild-joker
-    // indicator — it can never be drawn — and the NEXT card opens the
-    // discard pile. If the indicator is a printed joker, Aces are wild.
-    const wildIndicatorId = deck[cursor++]!
-    const openerId = deck[cursor++]!
-    const indicator = decodeCard(wildIndicatorId)
-    const wildRank: RummyRank = indicator.printed ? 'A' : indicator.rank!
+    // One card is turned onto the table as the wild indicator — it can never
+    // be drawn — and the NEXT card opens the discard pile. The indicator
+    // must be a natural card (never a printed joker).
+    const indicatorIndex = cursor
+    ensureNaturalWildIndicator(deck, indicatorIndex)
+    const wildIndicatorId = deck[indicatorIndex]!
+    const openerId = deck[indicatorIndex + 1]!
+    const wildRank: RummyRank = decodeCard(wildIndicatorId).rank!
 
     return {
       players: ordered.map((p) => ({ id: p.id, seat: p.seat })),
       currentPlayerId: first.id,
       phase: 'draw',
       hands,
-      stock: deck.slice(cursor),
+      stock: deck.slice(indicatorIndex + 2),
       discard: [openerId],
       wildIndicatorId,
       wildRank,

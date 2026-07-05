@@ -20,9 +20,8 @@ export const rummyStateSchema = z.object({
   /** Face-up pile; last element is the top. Public knowledge. */
   discard: z.array(cardId),
   /**
-   * The card turned up after the deal (user rule): it sits on the table,
-   * its rank is wild for everyone, and it can never be drawn. If it's a
-   * printed joker, Aces are wild instead.
+   * The natural card turned up after the deal: it sits on the table, its
+   * rank is wild for everyone, and it can never be drawn.
    */
   wildIndicatorId: cardId,
   wildRank: rankSchema,
