@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { PlayerInfo } from '@/lib/core/types'
 import type { ConnectionState } from '@/lib/core/store'
+import { MuteButton } from './MuteButton'
 import { PlayerAvatar } from './PlayerAvatar'
 import { TurnIndicator } from './TurnIndicator'
 
@@ -39,13 +40,14 @@ export function GameLayout({
             <span className="font-display text-ink text-lg font-semibold">Rons</span>
             <span className="text-ink-faint text-xs font-medium tracking-widest">{code}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             {connection !== 'live' && (
               <span className="text-ink-muted bg-surface-deep animate-pulse-soft rounded-full px-3 py-1 text-xs font-medium">
                 {connection === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
               </span>
             )}
             {actions}
+            <MuteButton />
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">

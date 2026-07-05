@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import {
@@ -14,6 +14,7 @@ import { getGameDefinition } from '@/lib/core/game-registry'
 import { useRoomStore } from '@/lib/core/store'
 import { useRoomSync } from '@/lib/core/sync'
 import { currentPlayerIdOf } from '@/lib/core/view'
+import { playSound, preloadSounds } from '@/lib/sound'
 import { Button } from '@/components/shared/Button'
 import { GameLayout } from '@/components/shared/GameLayout'
 import { Modal } from '@/components/shared/Modal'
@@ -83,6 +84,30 @@ export function RoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (room?.status === 'playing') setResultDismissed(false)
   }, [room?.status])
+
+  // ---- game-blind sound cues (shared by every game) -----------------------
+  useEffect(() => {
+    preloadSounds(['your-turn', 'game-win', 'game-lose'])
+  }, [])
+
+  const isMyTurnNow =
+    room?.status === 'playing' && myPlayerId !== null && currentPlayerIdOf(view) === myPlayerId
+  const wasMyTurnRef = useRef(false)
+  useEffect(() => {
+    if (isMyTurnNow && !wasMyTurnRef.current) playSound('your-turn')
+    wasMyTurnRef.current = isMyTurnNow
+  }, [isMyTurnNow])
+
+  const prevStatusRef = useRef<string | null>(null)
+  useEffect(() => {
+    const status = room?.status ?? null
+    if (prevStatusRef.current === 'playing' && status === 'finished') {
+      const result = room?.result
+      const iWon = !!result && 'winnerId' in result && result.winnerId === myPlayerId
+      playSound(iWon ? 'game-win' : 'game-lose')
+    }
+    prevStatusRef.current = status
+  }, [room?.status, room?.result, myPlayerId])
 
   const handleMove = useCallback(
     async (move: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> => {

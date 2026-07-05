@@ -94,6 +94,8 @@ That's it — lobby listing, room creation, seating, turn indicator, realtime sy
 
 Joker card art uses the “Jester hat” icon from [game-icons.net](https://game-icons.net) (Lorc/Delapouite et al., [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), via [react-icons](https://react-icons.github.io/react-icons/). All other card and tile art is drawn in this repo (public domain shapes).
 
+Sound effects in `/public/sounds` come from [kenney.nl](https://kenney.nl)’s “Casino Audio” and “Interface Sounds” packs (CC0 / public domain — thanks, Kenney!), converted to MP3. Playback via [howler.js](https://howlerjs.com); the shared manager lives in [lib/sound](lib/sound/index.ts) so future games (Dominoes: the pack has dice sounds ready) reuse the same system.
+
 ## Scripts
 
 | Command                                                       | What                                                        |
