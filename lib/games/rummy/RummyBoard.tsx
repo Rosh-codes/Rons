@@ -153,6 +153,18 @@ export default function RummyBoard({
     void send({ type: 'discard', cardId })
   }
 
+  /** Drag-up gesture from the hand: throw that card onto the discard pile. */
+  const throwCard = (cardId: string) => {
+    if (myDiscard) {
+      setSelected(null)
+      void send({ type: 'discard', cardId })
+    } else if (myDraw) {
+      toast('Draw a card first', 'info')
+    } else if (!over && !moving) {
+      toast('Not your turn', 'info')
+    }
+  }
+
   const declare = () => {
     if (!declareInfo) return
     setSelected(null)
@@ -217,7 +229,7 @@ export default function RummyBoard({
                 : myDiscard
                   ? selected
                     ? 'Tap the discard pile (or Discard) to throw it'
-                    : 'Select a card to discard — drag to rearrange'
+                    : 'Drag a card up here to discard it'
                   : `Waiting for ${nameOf(v.currentPlayerId ?? '')}`}
         </p>
       </div>
@@ -292,6 +304,7 @@ export default function RummyBoard({
             selectedKey={selected}
             onTapCard={(id) => setSelected((prev) => (prev === id ? null : id))}
             onReorder={setOrder}
+            onThrow={throwCard}
             selectDisabled={moving}
             renderCard={(id, { selected: sel }) => (
               <span className={id === justDrawn ? 'ring-gold block rounded-[9%] ring-2' : 'block'}>

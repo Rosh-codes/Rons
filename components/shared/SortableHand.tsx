@@ -43,8 +43,17 @@ export interface SortableHandProps {
   onTapCard: (key: string) => void
   /** Disables tap-selection only; reordering stays available while waiting. */
   selectDisabled?: boolean
+  /**
+   * Fling gesture: dragging a card well above the hand (instead of along
+   * it) "throws" it to the table — e.g. discarding in a card game. Only
+   * fires when provided; reorders need horizontal motion anyway.
+   */
+  onThrow?: (key: string) => void
   className?: string
 }
+
+/** Upward drag distance (px) that turns a reorder into a throw. */
+const THROW_THRESHOLD_PX = 72
 
 const LIFT_HEADROOM = 18
 const CARD_RATIO = 7 / 5
@@ -93,7 +102,9 @@ function SortableCard({
         height: cardWidth * CARD_RATIO + LIFT_HEADROOM,
         zIndex: isDragging ? 60 : index + 1,
         transform: CSS.Translate.toString(transform),
-        transition,
+        // Animate slice-width changes too: when a draw grows the hand from
+        // 13 to 14, every card re-fans smoothly instead of snapping.
+        transition: [transition, 'width 200ms ease'].filter(Boolean).join(', '),
         touchAction: 'none', // the hand never scrolls; drags own the gesture
       }}
     >
@@ -118,6 +129,7 @@ export function SortableHand({
   selectedKey,
   onTapCard,
   selectDisabled = false,
+  onThrow,
   className = '',
 }: SortableHandProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -148,7 +160,11 @@ export function SortableHand({
   const handleDragStart = (event: DragStartEvent) => setActiveId(String(event.active.id))
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null)
-    const { active, over } = event
+    const { active, over, delta } = event
+    if (onThrow && delta.y < -THROW_THRESHOLD_PX) {
+      onThrow(String(active.id))
+      return
+    }
     if (!over || active.id === over.id) return
     const from = cards.indexOf(String(active.id))
     const to = cards.indexOf(String(over.id))
@@ -187,7 +203,9 @@ export function SortableHand({
           ))}
         </SortableContext>
       </div>
-      <DragOverlay>
+      {/* No drop animation: after a throw, flying the ghost back into the
+          hand right before the server removes the card reads as a glitch. */}
+      <DragOverlay dropAnimation={null}>
         {activeId ? (
           <div style={{ width: cardWidth }} className="rotate-3">
             {renderCard(activeId, { selected: false, dragging: true, width: cardWidth })}
