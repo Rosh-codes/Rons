@@ -196,6 +196,13 @@ export function RoomClient({ roomId }: { roomId: string }) {
   const winner =
     result && 'winnerId' in result ? (players.find((p) => p.id === result.winnerId) ?? null) : null
 
+  const playAgain = () => {
+    setRematching(true)
+    requestRematch(roomId)
+      .catch((err) => toast(err instanceof Error ? err.message : 'Rematch failed', 'error'))
+      .finally(() => setRematching(false))
+  }
+
   return (
     <GameLayout
       code={room.code}
@@ -219,6 +226,21 @@ export function RoomClient({ roomId }: { roomId: string }) {
         <BoardLoading />
       )}
 
+      {/* Always-visible actions once the round ends — the modal can be
+          dismissed to study the table, but these stay reachable. */}
+      {room.status === 'finished' && resultDismissed && (
+        <div className="flex gap-2 pt-3 pb-1">
+          <Button size="lg" className="flex-1" loading={rematching} onClick={playAgain}>
+            Play again
+          </Button>
+          <Link href="/" className="flex-1">
+            <Button size="lg" variant="secondary" className="w-full">
+              Back home
+            </Button>
+          </Link>
+        </div>
+      )}
+
       <Modal
         open={room.status === 'finished' && !resultDismissed}
         title={
@@ -238,18 +260,7 @@ export function RoomClient({ roomId }: { roomId: string }) {
             : 'Nobody takes it this time.'}
         </p>
         <div className="mt-5 flex flex-col gap-2">
-          <Button
-            size="lg"
-            loading={rematching}
-            onClick={() => {
-              setRematching(true)
-              requestRematch(roomId)
-                .catch((err) =>
-                  toast(err instanceof Error ? err.message : 'Rematch failed', 'error'),
-                )
-                .finally(() => setRematching(false))
-            }}
-          >
+          <Button size="lg" loading={rematching} onClick={playAgain}>
             Play again
           </Button>
           <div className="flex gap-2">
