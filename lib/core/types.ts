@@ -75,6 +75,8 @@ export interface PlayerInfo {
   displayName: string
   seat: number
   connected: boolean
+  /** Voted to re-deal after game over; rematch starts when all have. */
+  wantsRematch: boolean
 }
 
 export interface RoomInfo {

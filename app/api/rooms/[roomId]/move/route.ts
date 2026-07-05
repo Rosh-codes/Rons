@@ -17,6 +17,6 @@ export async function POST(
     const { userId } = await requireUser(req)
     const { roomId } = await ctx.params
     const body = bodySchema.parse(await req.json())
-    await applyPlayerMove({ userId, roomId, move: body.move })
+    return applyPlayerMove({ userId, roomId, move: body.move })
   })
 }

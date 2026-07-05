@@ -41,6 +41,7 @@ const playerRowSchema = z.object({
   display_name: z.string(),
   seat: z.number(),
   connected: z.boolean(),
+  wants_rematch: z.boolean(),
 })
 
 const viewRowSchema = z.object({
@@ -67,6 +68,7 @@ function toPlayerInfo(row: z.infer<typeof playerRowSchema>): PlayerInfo {
     displayName: row.display_name,
     seat: row.seat,
     connected: row.connected,
+    wantsRematch: row.wants_rematch,
   }
 }
 

@@ -47,6 +47,7 @@ export interface Database {
           display_name: string
           seat: number
           connected: boolean
+          wants_rematch: boolean
           last_seen: string
           created_at: string
         }
@@ -57,6 +58,7 @@ export interface Database {
           display_name: string
           seat: number
           connected?: boolean
+          wants_rematch?: boolean
           last_seen?: string
           created_at?: string
         }
@@ -67,6 +69,7 @@ export interface Database {
           display_name?: string
           seat?: number
           connected?: boolean
+          wants_rematch?: boolean
           last_seen?: string
           created_at?: string
         }

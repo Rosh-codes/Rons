@@ -79,7 +79,7 @@ async function commitState(opts: {
   players: PlayerRow[]
   expectedVersion: number | null
   result: GameResult | null
-}): Promise<void> {
+}): Promise<{ version: number; views: Record<string, unknown> }> {
   const { engine, roomId, state, seed, players, expectedVersion, result } = opts
 
   const views: Record<string, unknown> = {}
@@ -108,6 +108,7 @@ async function commitState(opts: {
   if (newVersion === null) {
     throw new ApiError(409, 'Another move was applied first — refresh and try again')
   }
+  return { version: newVersion, views }
 }
 
 export async function createRoom(opts: {
@@ -223,20 +224,25 @@ export async function applyPlayerMove(opts: {
   userId: string
   roomId: string
   move: Record<string, unknown>
-}): Promise<void> {
-  const room = await loadRoom(opts.roomId)
+}): Promise<{ view: unknown; version: number }> {
+  // One parallel round trip for everything the move needs; validity is
+  // checked after. Keeps per-move latency down — moves are the hot path.
+  const [room, players, gsRes] = await Promise.all([
+    loadRoom(opts.roomId),
+    loadPlayers(opts.roomId),
+    getSupabaseService()
+      .from('game_states')
+      .select('state, seed, version')
+      .eq('room_id', opts.roomId)
+      .maybeSingle(),
+  ])
   if (room.status !== 'playing') throw new ApiError(409, 'Game is not in progress')
-
-  const players = await loadPlayers(room.id)
   const me = requireMember(players, opts.userId)
   const { engine } = getGameDefinition(room.game_type)
-
-  const { data: gs, error } = await getSupabaseService()
-    .from('game_states')
-    .select('state, seed, version')
-    .eq('room_id', room.id)
-    .maybeSingle()
-  if (error || !gs) throw dbError('load game state', error ?? new Error('missing game_states row'))
+  const gs = gsRes.data
+  if (gsRes.error || !gs) {
+    throw dbError('load game state', gsRes.error ?? new Error('missing game_states row'))
+  }
 
   const state = engine.deserializeState(gs.state)
   // Stamp the authenticated player id — the client-sent value is ignored,
@@ -253,7 +259,7 @@ export async function applyPlayerMove(opts: {
     throw err
   }
 
-  await commitState({
+  const { version, views } = await commitState({
     engine,
     roomId: room.id,
     state: nextState,
@@ -263,18 +269,39 @@ export async function applyPlayerMove(opts: {
     result: engine.checkGameOver(nextState),
   })
 
-  await getSupabaseService()
-    .from('players')
-    .update({ last_seen: new Date().toISOString() })
-    .eq('id', me.id)
+  // The caller gets their new view in the response and renders immediately;
+  // everyone else gets theirs over realtime.
+  return { view: views[me.id], version }
 }
 
-export async function rematch(opts: { userId: string; roomId: string }): Promise<void> {
+/**
+ * Consensual rematch: each call records the caller's vote; the deck is only
+ * re-dealt once EVERY seat has voted (the roster updates live, so waiting
+ * players see "2/3 ready"). Two simultaneous final votes can both trigger
+ * the re-deal — the commit is an idempotent upsert, so last write wins and
+ * everyone converges on one fresh game.
+ */
+export async function rematch(opts: {
+  userId: string
+  roomId: string
+}): Promise<{ started: boolean; ready: number; total: number }> {
   const room = await loadRoom(opts.roomId)
   if (room.status !== 'finished') throw new ApiError(409, 'Game is still in progress')
 
   const players = await loadPlayers(room.id)
-  requireMember(players, opts.userId) // any seated player may deal the next game
+  const me = requireMember(players, opts.userId)
+
+  const svc = getSupabaseService()
+  if (!me.wants_rematch) {
+    const { error } = await svc.from('players').update({ wants_rematch: true }).eq('id', me.id)
+    if (error) throw dbError('record rematch vote', error)
+    me.wants_rematch = true
+  }
+
+  const ready = players.filter((p) => p.wants_rematch).length
+  if (ready < players.length) {
+    return { started: false, ready, total: players.length }
+  }
 
   const { engine } = getGameDefinition(room.game_type)
   const seed = crypto.randomUUID()
@@ -288,4 +315,29 @@ export async function rematch(opts: { userId: string; roomId: string }): Promise
     expectedVersion: null,
     result: null,
   })
+  await svc.from('players').update({ wants_rematch: false }).eq('room_id', room.id)
+  return { started: true, ready, total: players.length }
+}
+
+/**
+ * Ends a game in progress (resign/abandon). Game-blind by design: no engine
+ * involvement — with two players the opponent wins; with more, the round is
+ * recorded as a draw (per-player forfeit continuation is future work).
+ */
+export async function endGame(opts: { userId: string; roomId: string }): Promise<void> {
+  const room = await loadRoom(opts.roomId)
+  if (room.status !== 'playing') throw new ApiError(409, 'Game is not in progress')
+
+  const players = await loadPlayers(room.id)
+  const me = requireMember(players, opts.userId)
+
+  const others = players.filter((p) => p.id !== me.id)
+  const result: GameResult = others.length === 1 ? { winnerId: others[0]!.id } : { draw: true }
+
+  const { error } = await getSupabaseService()
+    .from('rooms')
+    .update({ status: 'finished', result: result as Json, current_turn: null })
+    .eq('id', room.id)
+    .eq('status', 'playing') // no-op if a concurrent move already finished it
+  if (error) throw dbError('end game', error)
 }

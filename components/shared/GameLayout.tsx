@@ -16,6 +16,8 @@ export interface GameLayoutProps {
   myPlayerId: string | null
   presentPlayerIds: string[]
   connection: ConnectionState
+  /** Room-level controls (e.g. end game) rendered in the header. */
+  actions?: ReactNode
   children: ReactNode
 }
 
@@ -26,6 +28,7 @@ export function GameLayout({
   myPlayerId,
   presentPlayerIds,
   connection,
+  actions,
   children,
 }: GameLayoutProps) {
   return (
@@ -33,14 +36,17 @@ export function GameLayout({
       <header className="mx-auto w-full max-w-lg pt-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-ink text-lg font-semibold">Baithak</span>
+            <span className="font-display text-ink text-lg font-semibold">Rons</span>
             <span className="text-ink-faint text-xs font-medium tracking-widest">{code}</span>
           </div>
-          {connection !== 'live' && (
-            <span className="text-ink-muted bg-surface-deep animate-pulse-soft rounded-full px-3 py-1 text-xs font-medium">
-              {connection === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {connection !== 'live' && (
+              <span className="text-ink-muted bg-surface-deep animate-pulse-soft rounded-full px-3 py-1 text-xs font-medium">
+                {connection === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+              </span>
+            )}
+            {actions}
+          </div>
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">
           <div className="flex gap-2 overflow-x-auto" style={{ touchAction: 'pan-x' }}>

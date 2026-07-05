@@ -44,9 +44,17 @@ export function startGame(roomId: string) {
 }
 
 export function submitMove(roomId: string, move: Record<string, unknown>) {
-  return authedPost<{ ok: true }>(`/api/rooms/${roomId}/move`, { move })
+  // The server returns the caller's fresh redacted view so the UI can apply
+  // it immediately instead of waiting for the realtime echo.
+  return authedPost<{ view?: unknown; version?: number }>(`/api/rooms/${roomId}/move`, { move })
 }
 
 export function requestRematch(roomId: string) {
-  return authedPost<{ ok: true }>(`/api/rooms/${roomId}/rematch`)
+  return authedPost<{ started: boolean; ready: number; total: number }>(
+    `/api/rooms/${roomId}/rematch`,
+  )
+}
+
+export function requestEndGame(roomId: string) {
+  return authedPost<{ ok: true }>(`/api/rooms/${roomId}/end`)
 }

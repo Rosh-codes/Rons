@@ -9,6 +9,6 @@ export async function POST(
   return handleApi(async () => {
     const { userId } = await requireUser(req)
     const { roomId } = await ctx.params
-    await rematch({ userId, roomId })
+    return rematch({ userId, roomId })
   })
 }

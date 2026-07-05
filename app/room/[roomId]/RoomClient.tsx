@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { ApiClientError, requestRematch, startGame, submitMove } from '@/lib/core/api-client'
+import {
+  ApiClientError,
+  requestEndGame,
+  requestRematch,
+  startGame,
+  submitMove,
+} from '@/lib/core/api-client'
 import { getGameDefinition } from '@/lib/core/game-registry'
 import { useRoomStore } from '@/lib/core/store'
 import { useRoomSync } from '@/lib/core/sync'
@@ -50,10 +56,13 @@ export function RoomClient({ roomId }: { roomId: string }) {
   const presentPlayerIds = useRoomStore((s) => s.presentPlayerIds)
   const moving = useRoomStore((s) => s.moving)
   const setMoving = useRoomStore((s) => s.setMoving)
+  const setView = useRoomStore((s) => s.setView)
 
   const [starting, setStarting] = useState(false)
   const [rematching, setRematching] = useState(false)
   const [resultDismissed, setResultDismissed] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(false)
+  const [ending, setEnding] = useState(false)
 
   const gameType = room?.gameType ?? null
   const definition = useMemo(() => {
@@ -79,7 +88,12 @@ export function RoomClient({ roomId }: { roomId: string }) {
     async (move: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> => {
       setMoving(true)
       try {
-        await submitMove(roomId, move)
+        const res = await submitMove(roomId, move)
+        // Apply our own view straight from the response — no waiting for
+        // the realtime echo (which still updates everyone else).
+        if (res.view !== undefined && typeof res.version === 'number') {
+          setView(res.view, res.version)
+        }
         return { ok: true }
       } catch (err) {
         const message = err instanceof ApiClientError ? err.message : 'Move failed — try again'
@@ -88,7 +102,7 @@ export function RoomClient({ roomId }: { roomId: string }) {
         setMoving(false)
       }
     },
-    [roomId, setMoving],
+    [roomId, setMoving, setView],
   )
 
   if (notMember) {
@@ -199,9 +213,28 @@ export function RoomClient({ roomId }: { roomId: string }) {
   const playAgain = () => {
     setRematching(true)
     requestRematch(roomId)
+      .then((res) => {
+        if (!res.started) toast(`Waiting for the others (${res.ready}/${res.total} ready)`, 'info')
+      })
       .catch((err) => toast(err instanceof Error ? err.message : 'Rematch failed', 'error'))
       .finally(() => setRematching(false))
   }
+
+  const confirmEndGame = () => {
+    setEnding(true)
+    requestEndGame(roomId)
+      .then(() => setConfirmEnd(false))
+      .catch((err) => toast(err instanceof Error ? err.message : 'Could not end the game', 'error'))
+      .finally(() => setEnding(false))
+  }
+
+  const iVoted = me?.wantsRematch ?? false
+  const readyCount = players.filter((p) => p.wantsRematch).length
+  const rematchLabel = iVoted
+    ? `Waiting for others (${readyCount}/${players.length})`
+    : readyCount > 0
+      ? `Play again (${readyCount}/${players.length} ready)`
+      : 'Play again'
 
   return (
     <GameLayout
@@ -211,6 +244,13 @@ export function RoomClient({ roomId }: { roomId: string }) {
       myPlayerId={myPlayerId}
       presentPlayerIds={presentPlayerIds}
       connection={connection}
+      actions={
+        room.status === 'playing' ? (
+          <Button variant="ghost" size="md" onClick={() => setConfirmEnd(true)}>
+            End game
+          </Button>
+        ) : undefined
+      }
     >
       {Board && me && view !== undefined ? (
         <Board
@@ -230,8 +270,14 @@ export function RoomClient({ roomId }: { roomId: string }) {
           dismissed to study the table, but these stay reachable. */}
       {room.status === 'finished' && resultDismissed && (
         <div className="flex gap-2 pt-3 pb-1">
-          <Button size="lg" className="flex-1" loading={rematching} onClick={playAgain}>
-            Play again
+          <Button
+            size="lg"
+            className="flex-1"
+            loading={rematching}
+            disabled={iVoted}
+            onClick={playAgain}
+          >
+            {rematchLabel}
           </Button>
           <Link href="/" className="flex-1">
             <Button size="lg" variant="secondary" className="w-full">
@@ -240,6 +286,27 @@ export function RoomClient({ roomId }: { roomId: string }) {
           </Link>
         </div>
       )}
+
+      {/* End-game confirmation */}
+      <Modal
+        open={confirmEnd}
+        title="End this game?"
+        onClose={ending ? undefined : () => setConfirmEnd(false)}
+      >
+        <p className="text-ink-muted text-sm">
+          {players.length === 2
+            ? 'This ends the round for everyone — your opponent takes the win.'
+            : 'This ends the round for everyone at the table.'}
+        </p>
+        <div className="mt-5 flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={() => setConfirmEnd(false)}>
+            Keep playing
+          </Button>
+          <Button className="flex-1" loading={ending} onClick={confirmEndGame}>
+            End game
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         open={room.status === 'finished' && !resultDismissed}
@@ -260,8 +327,8 @@ export function RoomClient({ roomId }: { roomId: string }) {
             : 'Nobody takes it this time.'}
         </p>
         <div className="mt-5 flex flex-col gap-2">
-          <Button size="lg" loading={rematching} onClick={playAgain}>
-            Play again
+          <Button size="lg" loading={rematching} disabled={iVoted} onClick={playAgain}>
+            {rematchLabel}
           </Button>
           <div className="flex gap-2">
             <Button variant="ghost" className="flex-1" onClick={() => setResultDismissed(true)}>
