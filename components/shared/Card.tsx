@@ -13,12 +13,17 @@ import { useTap } from './useTap'
 export type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs'
 export type Rank = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K'
 
+/** Card-back palettes — each game picks one so tables differ at a glance. */
+export type CardBackVariant = 'emerald' | 'terracotta'
+
 export interface PlayingCardProps {
   rank?: Rank
   suit?: Suit
   /** Printed joker face (takes precedence over rank/suit). */
   joker?: boolean
   faceDown?: boolean
+  /** Which back design to show when faceDown (default: the emerald back). */
+  backVariant?: CardBackVariant
   selected?: boolean
   disabled?: boolean
   onTap?: () => void
@@ -259,10 +264,20 @@ function Jester({ x, y, size }: { x: number; y: number; size: number }) {
       <circle cx={62} cy={-58} r={7} fill={gold} stroke={ink} strokeWidth={1.2} />
       {/* face */}
       <circle cx={0} cy={-42} r={26} fill={skin} stroke={ink} strokeWidth={1.5} />
-      <path d="M-40 -46 C -30 -66 30 -66 40 -46 C 30 -54 -30 -54 -40 -46 Z" fill={ink} opacity={0.12} />
+      <path
+        d="M-40 -46 C -30 -66 30 -66 40 -46 C 30 -54 -30 -54 -40 -46 Z"
+        fill={ink}
+        opacity={0.12}
+      />
       <circle cx={-9} cy={-46} r={3.4} fill={ink} />
       <circle cx={9} cy={-46} r={3.4} fill={ink} />
-      <path d="M-11 -30 C -4 -24 4 -24 11 -30" fill="none" stroke={red} strokeWidth={3} strokeLinecap="round" />
+      <path
+        d="M-11 -30 C -4 -24 4 -24 11 -30"
+        fill="none"
+        stroke={red}
+        strokeWidth={3}
+        strokeLinecap="round"
+      />
       {/* frilled collar */}
       <path
         d="M-46 -18 C -30 -34 30 -34 46 -18 C 34 -12 22 -18 12 -12 C 4 -18 -4 -18 -12 -12 C -22 -18 -34 -12 -46 -18 Z"
@@ -271,7 +286,12 @@ function Jester({ x, y, size }: { x: number; y: number; size: number }) {
         strokeWidth={1.2}
       />
       {/* harlequin diamond tunic */}
-      <path d="M-42 -14 C -20 8 20 8 42 -14 L 34 70 C 12 82 -12 82 -34 70 Z" fill="#fdfbf4" stroke={ink} strokeWidth={1.5} />
+      <path
+        d="M-42 -14 C -20 8 20 8 42 -14 L 34 70 C 12 82 -12 82 -34 70 Z"
+        fill="#fdfbf4"
+        stroke={ink}
+        strokeWidth={1.5}
+      />
       <path d="M0 -6 L20 24 L0 54 L-20 24 Z" fill={red} />
       <path d="M-32 12 L-16 30 L-30 52 L-40 34 Z" fill={green} />
       <path d="M32 12 L16 30 L30 52 L40 34 Z" fill={green} />
@@ -324,10 +344,30 @@ function JokerFace() {
   )
 }
 
-function CardBack({ patternId }: { patternId: string }) {
+interface BackTheme {
+  base: string
+  tile: string
+  stripe: string
+  accent: string
+  motif: 'dot' | 'diamond'
+}
+
+// Shades derived from the design tokens (table green / terracotta accent).
+const BACK_THEMES: Record<CardBackVariant, BackTheme> = {
+  emerald: { base: '#33604f', tile: '#2c5545', stripe: '#264c3d', accent: '#c9a24b', motif: 'dot' },
+  terracotta: {
+    base: '#8f3d20',
+    tile: '#a34527',
+    stripe: '#7d3419',
+    accent: '#c9a24b',
+    motif: 'diamond',
+  },
+}
+
+function CardBack({ patternId, theme }: { patternId: string; theme: BackTheme }) {
   return (
     <>
-      <rect x={6} y={6} width={228} height={324} rx={16} fill="#33604f" />
+      <rect x={6} y={6} width={228} height={324} rx={16} fill={theme.base} />
       <rect
         x={18}
         y={18}
@@ -335,12 +375,12 @@ function CardBack({ patternId }: { patternId: string }) {
         height={300}
         rx={10}
         fill={`url(#${patternId})`}
-        stroke="#c9a24b"
+        stroke={theme.accent}
         strokeWidth={2}
         opacity={0.9}
       />
-      <circle cx={120} cy={168} r={26} fill="#33604f" stroke="#c9a24b" strokeWidth={1.5} />
-      <circle cx={120} cy={168} r={5} fill="#c9a24b" />
+      <circle cx={120} cy={168} r={26} fill={theme.base} stroke={theme.accent} strokeWidth={1.5} />
+      <circle cx={120} cy={168} r={5} fill={theme.accent} />
     </>
   )
 }
@@ -350,6 +390,7 @@ export function PlayingCard({
   suit,
   joker = false,
   faceDown = false,
+  backVariant = 'emerald',
   selected = false,
   disabled = false,
   onTap,
@@ -359,6 +400,7 @@ export function PlayingCard({
   const patternId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const tap = useTap(onTap, disabled)
   const showFace = !faceDown && !joker && rank && suit
+  const backTheme = BACK_THEMES[backVariant]
 
   const ariaLabel =
     label ??
@@ -384,9 +426,21 @@ export function PlayingCard({
             patternUnits="userSpaceOnUse"
             patternTransform="rotate(45)"
           >
-            <rect width={24} height={24} fill="#2c5545" />
-            <circle cx={12} cy={12} r={2} fill="#c9a24b" opacity={0.55} />
-            <rect x={11} y={0} width={2} height={24} fill="#264c3d" />
+            <rect width={24} height={24} fill={backTheme.tile} />
+            {backTheme.motif === 'dot' ? (
+              <circle cx={12} cy={12} r={2} fill={backTheme.accent} opacity={0.55} />
+            ) : (
+              <rect
+                x={9}
+                y={9}
+                width={6}
+                height={6}
+                fill={backTheme.accent}
+                opacity={0.5}
+                transform="rotate(45 12 12)"
+              />
+            )}
+            <rect x={11} y={0} width={2} height={24} fill={backTheme.stripe} />
           </pattern>
         </defs>
         <rect
@@ -400,7 +454,7 @@ export function PlayingCard({
           strokeWidth={2}
         />
         {faceDown ? (
-          <CardBack patternId={patternId} />
+          <CardBack patternId={patternId} theme={backTheme} />
         ) : joker ? (
           <JokerFace />
         ) : showFace ? (
