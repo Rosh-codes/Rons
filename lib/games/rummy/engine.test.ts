@@ -307,3 +307,45 @@ describe('serialize / deserialize', () => {
     expect(() => rummyEngine.deserializeState({ garbage: 1 })).toThrow()
   })
 })
+
+describe('six players (max table)', () => {
+  const six: Player[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `p-${i}`,
+    displayName: `P${i}`,
+    seat: i,
+  }))
+
+  it('deals 13 cards each with a healthy stock and rotates a full lap', () => {
+    let state = rummyEngine.createInitialState(six, 'six-seed')
+    for (const p of six) expect(state.hands[p.id]).toHaveLength(13)
+    // 108 = 6×13 hands + wild indicator + open discard + stock
+    expect(state.stock).toHaveLength(108 - 78 - 2)
+
+    for (const p of six) {
+      expect(state.currentPlayerId).toBe(p.id)
+      state = rummyEngine.applyMove(state, { type: 'draw', playerId: p.id, from: 'stock' })
+      const drawn = state.hands[p.id]![13]!
+      state = rummyEngine.applyMove(state, { type: 'discard', playerId: p.id, cardId: drawn })
+    }
+    expect(state.currentPlayerId).toBe('p-0') // back to seat 0 after a full lap
+  })
+
+  it('survives stock exhaustion and reshuffles without losing or duplicating cards', () => {
+    let state = rummyEngine.createInitialState(six, 'six-drain')
+    let guard = 0
+    while (state.reshuffles === 0 && guard++ < 300) {
+      const p = state.currentPlayerId
+      state = rummyEngine.applyMove(state, { type: 'draw', playerId: p, from: 'stock' })
+      state = rummyEngine.applyMove(state, {
+        type: 'discard',
+        playerId: p,
+        cardId: state.hands[p]![13]!,
+      })
+    }
+    expect(state.reshuffles).toBe(1)
+    const everywhere = [...state.stock, ...state.discard, ...Object.values(state.hands).flat()]
+    expect(everywhere).toHaveLength(107) // all cards minus the wild indicator
+    expect(new Set(everywhere).size).toBe(107)
+    expect(everywhere).not.toContain(state.wildIndicatorId)
+  })
+})

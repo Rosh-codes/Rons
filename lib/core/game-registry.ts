@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import type { AnyGameEngine, GameEngine, MoveEnvelope, PlayerViewBase } from './types'
 import type { BoardProps } from './board-props'
+import { caboEngine } from '@/lib/games/cabo/engine'
 import { dummyEngine } from '@/lib/games/dummy/engine'
 import { rummyEngine } from '@/lib/games/rummy/engine'
 
@@ -42,6 +43,12 @@ const registry: Record<string, GameDefinition> = {
     displayName: 'Indian Rummy',
     tagline: '13 cards, two sequences (one pure), first valid show wins.',
     loadBoard: () => import('@/lib/games/rummy/RummyBoard'),
+  },
+  [caboEngine.gameType]: {
+    engine: erase(caboEngine),
+    displayName: 'Cabo',
+    tagline: 'Four face-down cards, sharp memory — lowest hand wins the Kaboo.',
+    loadBoard: () => import('@/lib/games/cabo/CaboBoard'),
   },
   [dummyEngine.gameType]: {
     engine: erase(dummyEngine),

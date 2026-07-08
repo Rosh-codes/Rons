@@ -2,7 +2,7 @@
 
 A calm, mobile-first digital tabletop for multiplayer turn-based games. Games are **plugins**: the rooms/turns/sync/UI shell is entirely game-blind, and each game plugs in through one pure-function engine interface plus one Board component.
 
-**Status: Phase 2** — core plumbing proven with _Tap Race_, and **Indian Rummy** live as the first real plugin (UNO-style sortable hand, solver-assisted declare, consent-based rematch). Dominoes (Phase 3) comes next, without touching the core.
+**Status: Phase 2+** — core plumbing proven with _Tap Race_, **Indian Rummy** live as the first real plugin (UNO-style sortable hand, solver-assisted declare, consent-based rematch), and **Cabo** as the second (memory game — players don't even see their own hand; engine-tracked per-player knowledge). Dominoes (Phase 3) comes next, without touching the core.
 
 First-time setup: see **[SETUP.md](SETUP.md)**.
 
